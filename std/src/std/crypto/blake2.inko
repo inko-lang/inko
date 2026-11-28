@@ -118,8 +118,6 @@ type inline Chained {
 #
 # To create a hasher without a secret key, use `Blake2b.new`. If a custom secret
 # key _is_ desired you should use `Blake2b.with_key` instead.
-#
-# The size of the produced digest is always 64 bytes (= 512 bits).
 type pub Blake2b {
   let @b: Buffer
   let @h: Chained
