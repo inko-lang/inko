@@ -25,7 +25,7 @@ fn size_error(min: Int) -> Never {
 # big.write_u16(65_000, into: bytes, at: 0)
 # bytes # => ByteArray.from_array([253, 232])
 # ```
-fn pub write_u16(value: Int, into: mut ByteArray, at: Int) {
+fn pub inline write_u16(value: Int, into: mut ByteArray, at: Int) {
   if into.size - at < 2 { size_error(2) }
 
   (into.pointer as Int + at as Pointer[Uint16]).0 = value.swap_bytes >>> 48
@@ -53,7 +53,7 @@ fn pub write_u16(value: Int, into: mut ByteArray, at: Int) {
 # big.write_u32(123456789, into: bytes, at: 0)
 # bytes # => ByteArray.from_array([7, 91, 205, 21])
 # ```
-fn pub write_u32(value: Int, into: mut ByteArray, at: Int) {
+fn pub inline write_u32(value: Int, into: mut ByteArray, at: Int) {
   if into.size - at < 4 { size_error(4) }
 
   (into.pointer as Int + at as Pointer[Uint32]).0 = value.swap_bytes >>> 32
@@ -78,7 +78,7 @@ fn pub write_u32(value: Int, into: mut ByteArray, at: Int) {
 # big.write_u64(123456789, into: bytes, at: 0)
 # bytes # => ByteArray.from_array([7, 91, 205, 21])
 # ```
-fn pub write_u64(value: Int, into: mut ByteArray, at: Int) {
+fn pub inline write_u64(value: Int, into: mut ByteArray, at: Int) {
   if into.size - at < 8 { size_error(8) }
 
   (into.pointer as Int + at as Pointer[Uint64]).0 = value.swap_bytes as Uint64
@@ -101,7 +101,7 @@ fn pub write_u64(value: Int, into: mut ByteArray, at: Int) {
 # big.write_u16(65_000, into: bytes, at: 0)
 # big.read_u16(from: bytes, at: 0) # => 65_000
 # ```
-fn pub read_u16(from: ref ByteArray, at: Int) -> Int {
+fn pub inline read_u16(from: ref ByteArray, at: Int) -> Int {
   if from.size - at < 2 { size_error(2) }
 
   ((from.pointer as Int + at as Pointer[Uint16]).0 as Int).swap_bytes >>> 48
@@ -124,7 +124,7 @@ fn pub read_u16(from: ref ByteArray, at: Int) -> Int {
 # big.write_u32(123456789, into: bytes, at: 0)
 # big.read_u32(from: bytes, at: 0) # => 123456789
 # ```
-fn pub read_u32(from: ref ByteArray, at: Int) -> Int {
+fn pub inline read_u32(from: ref ByteArray, at: Int) -> Int {
   if from.size - at < 4 { size_error(4) }
 
   ((from.pointer as Int + at as Pointer[Uint32]).0 as Int).swap_bytes >>> 32
@@ -147,7 +147,7 @@ fn pub read_u32(from: ref ByteArray, at: Int) -> Int {
 # big.write_u64(123456789, into: bytes, at: 0)
 # big.read_u64(from: bytes, at: 0) # => 123456789
 # ```
-fn pub read_u64(from: ref ByteArray, at: Int) -> Int {
+fn pub inline read_u64(from: ref ByteArray, at: Int) -> Int {
   if from.size - at < 8 { size_error(8) }
 
   ((from.pointer as Int + at as Pointer[Uint64]).0 as Int).swap_bytes
