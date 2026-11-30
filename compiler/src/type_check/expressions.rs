@@ -4962,10 +4962,11 @@ impl<'a> CheckMethodBody<'a> {
                             capture_as.as_owned(self.db()).as_mut(self.db());
                     } else {
                         if !moving {
-                            capture_as = capture_as.as_mut(self.db());
+                            capture_as =
+                                capture_as.as_captured_variable(self.db());
                         }
 
-                        expose_as = expose_as.as_mut(self.db());
+                        expose_as = expose_as.as_captured_variable(self.db());
                     }
 
                     closure.add_capture(self.db_mut(), var, capture_as);
@@ -5030,7 +5031,8 @@ impl<'a> CheckMethodBody<'a> {
     ) -> (TypeRef, bool) {
         let db = self.db();
 
-        // Foreign types are as raw pointers when necessary for FFI purposes.
+        // Foreign types are borrowed as raw pointers when necessary for FFI
+        // purposes.
         if (in_mut && typ.is_foreign_type(db)) || typ.is_extern_instance(db) {
             return (typ.as_pointer(db), true);
         }

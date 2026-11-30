@@ -1,0 +1,17 @@
+type extern Foo {}
+
+fn example1(value: InlineArray[Uint8, 2]) -> Uint8 {
+  value.get(0).or_panic
+}
+
+fn example2(value: InlineArray[Int, 2]) -> Int {
+  value.get(0).or_panic
+}
+
+fn example3(value: InlineArray[Float, 2]) -> Float {
+  value.get(0).or_panic
+}
+
+fn example4(value: InlineArray[Foo, 2]) -> Foo {
+  value.get(0).or_panic
+}

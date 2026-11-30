@@ -4886,6 +4886,7 @@ impl TypeRef {
     pub fn is_foreign_type(self, db: &Database) -> bool {
         match self {
             TypeRef::Owned(TypeEnum::TypeInstance(ins))
+            | TypeRef::Uni(TypeEnum::TypeInstance(ins))
                 if ins.instance_of.kind(db).is_extern() =>
             {
                 true
@@ -5388,11 +5389,6 @@ impl TypeRef {
     pub fn as_ref(self, db: &Database) -> Self {
         match self {
             TypeRef::Owned(TypeEnum::TypeInstance(ins))
-                if ins.instance_of().kind(db).is_extern() =>
-            {
-                TypeRef::Pointer(TypeEnum::TypeInstance(ins))
-            }
-            TypeRef::Owned(TypeEnum::TypeInstance(ins))
                 if ins.instance_of().is_value_type(db) =>
             {
                 TypeRef::Owned(TypeEnum::TypeInstance(ins))
@@ -5474,11 +5470,6 @@ impl TypeRef {
                 | id @ TypeEnum::TypeParameter(pid),
             ) if pid.is_value_type(db) => TypeRef::Owned(id),
             TypeRef::Owned(TypeEnum::TypeInstance(ins))
-                if ins.instance_of().kind(db).is_extern() =>
-            {
-                TypeRef::Pointer(TypeEnum::TypeInstance(ins))
-            }
-            TypeRef::Owned(TypeEnum::TypeInstance(ins))
                 if ins.instance_of().is_value_type(db) =>
             {
                 TypeRef::Owned(TypeEnum::TypeInstance(ins))
@@ -5494,6 +5485,14 @@ impl TypeRef {
                 }
             }
             _ => self,
+        }
+    }
+
+    pub fn as_captured_variable(self, db: &Database) -> Self {
+        if self.is_foreign_type(db) {
+            self.as_pointer(db)
+        } else {
+            self.as_mut(db)
         }
     }
 
@@ -7646,7 +7645,7 @@ mod tests {
             immutable(instance(thing))
         );
         assert_eq!(owned(rigid(p1)).as_ref(&db), immutable(rigid(p1)));
-        assert_eq!(owned(instance(ext)).as_ref(&db), pointer(instance(ext)));
+        assert_eq!(owned(instance(ext)).as_ref(&db), owned(instance(ext)));
 
         assert_eq!(owned(parameter(p2)).as_ref(&db), owned(parameter(p2)));
         assert_eq!(immutable(parameter(p2)).as_ref(&db), owned(parameter(p2)));
@@ -7682,7 +7681,7 @@ mod tests {
         assert_eq!(owned(rigid(p1)).as_mut(&db), mutable(rigid(p1)));
         assert_eq!(owned(rigid(p2)).as_mut(&db), mutable(rigid(p2)));
         assert_eq!(owned(parameter(p2)).as_mut(&db), mutable(parameter(p2)));
-        assert_eq!(owned(instance(ext)).as_mut(&db), pointer(instance(ext)));
+        assert_eq!(owned(instance(ext)).as_mut(&db), owned(instance(ext)));
 
         assert_eq!(owned(parameter(p3)).as_mut(&db), owned(parameter(p3)));
         assert_eq!(mutable(parameter(p3)).as_mut(&db), owned(parameter(p3)));

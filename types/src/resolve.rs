@@ -128,27 +128,29 @@ impl<'a> TypeResolver<'a> {
                 Either::Right(typ) => typ,
             },
             TypeRef::Ref(id) => match self.resolve_type_enum(id) {
-                Either::Left(res) => TypeRef::Ref(res),
+                Either::Left(res) => TypeRef::Owned(res).as_ref(self.db),
                 Either::Right(TypeRef::Placeholder(id)) => {
                     TypeRef::Placeholder(id.as_ref())
                 }
                 Either::Right(
                     TypeRef::Owned(typ) | TypeRef::Any(typ) | TypeRef::Mut(typ),
-                ) => TypeRef::Ref(typ),
+                ) => TypeRef::Owned(typ).as_ref(self.db),
                 Either::Right(TypeRef::Uni(typ) | TypeRef::UniMut(typ)) => {
-                    TypeRef::UniRef(typ)
+                    TypeRef::Owned(typ).as_uni_ref(self.db)
                 }
                 Either::Right(typ) => typ,
             },
             TypeRef::Mut(id) => match self.resolve_type_enum(id) {
-                Either::Left(res) => TypeRef::Mut(res),
+                Either::Left(res) => TypeRef::Owned(res).as_mut(self.db),
                 Either::Right(TypeRef::Placeholder(id)) => {
                     TypeRef::Placeholder(id.as_mut())
                 }
                 Either::Right(TypeRef::Owned(typ) | TypeRef::Any(typ)) => {
-                    TypeRef::Mut(typ)
+                    TypeRef::Owned(typ).as_mut(self.db)
                 }
-                Either::Right(TypeRef::Uni(typ)) => TypeRef::UniMut(typ),
+                Either::Right(TypeRef::Uni(typ)) => {
+                    TypeRef::Owned(typ).as_uni_mut(self.db)
+                }
                 Either::Right(typ) => typ,
             },
             TypeRef::Uni(id) => match self.resolve_type_enum(id) {
@@ -458,22 +460,22 @@ mod tests {
     #[test]
     fn test_ref() {
         let mut db = Database::new();
-        let string = TypeId::string();
+        let thing = new_type(&mut db, "A");
         let args = TypeArguments::new();
         let bounds = TypeBounds::new();
 
         assert_eq!(
-            resolve(&mut db, &args, &bounds, immutable(instance(string))),
-            immutable(instance(string))
+            resolve(&mut db, &args, &bounds, immutable(instance(thing))),
+            immutable(instance(thing))
         );
         assert_eq!(
             resolve_immutable(
                 &mut db,
                 &args,
                 &bounds,
-                immutable(instance(string))
+                immutable(instance(thing))
             ),
-            immutable(instance(string))
+            immutable(instance(thing))
         );
     }
 
@@ -503,22 +505,22 @@ mod tests {
     #[test]
     fn test_mut() {
         let mut db = Database::new();
-        let string = TypeId::string();
+        let thing = new_type(&mut db, "A");
         let args = TypeArguments::new();
         let bounds = TypeBounds::new();
 
         assert_eq!(
-            resolve(&mut db, &args, &bounds, mutable(instance(string))),
-            mutable(instance(string))
+            resolve(&mut db, &args, &bounds, mutable(instance(thing))),
+            mutable(instance(thing))
         );
         assert_eq!(
             resolve_immutable(
                 &mut db,
                 &args,
                 &bounds,
-                mutable(instance(string))
+                mutable(instance(thing))
             ),
-            immutable(instance(string))
+            immutable(instance(thing))
         );
     }
 
@@ -580,9 +582,12 @@ mod tests {
         let param1 = new_parameter(&mut db, "A");
         let param2 = new_parameter(&mut db, "B");
         let param3 = new_parameter(&mut db, "C");
+        let param4 = new_parameter(&mut db, "D");
+        let int8 = TypeRef::foreign_signed_int(8);
         let args = type_arguments(vec![
             (param1, owned(instance(typ1))),
             (param3, immutable(instance(typ2))),
+            (param4, int8),
         ]);
         let bounds = TypeBounds::new();
 
@@ -594,58 +599,61 @@ mod tests {
             resolve(&mut db, &args, &bounds, owned(parameter(param3))),
             owned(instance(typ2))
         );
-
         assert_eq!(
             resolve(&mut db, &args, &bounds, pointer(parameter(param1))),
             pointer(instance(typ1))
         );
-
         assert_eq!(
             resolve(&mut db, &args, &bounds, owned(rigid(param1))),
             owned(rigid(param1))
         );
-
         assert_eq!(
             resolve(&mut db, &args, &bounds, any(parameter(param1))),
             owned(instance(typ1))
         );
-
         assert_eq!(
             resolve_immutable(&mut db, &args, &bounds, any(parameter(param1))),
             immutable(instance(typ1))
         );
-
         assert_eq!(
             resolve(&mut db, &args, &bounds, owned(rigid(param2))),
             owned(rigid(param2))
+        );
+        assert_eq!(
+            resolve(&mut db, &args, &bounds, owned(parameter(param4))),
+            int8
+        );
+        assert_eq!(
+            resolve(&mut db, &args, &bounds, immutable(parameter(param4))),
+            int8
         );
     }
 
     #[test]
     fn test_type_parameter_as_reference() {
         let mut db = Database::new();
-        let string = TypeId::string();
+        let thing = new_type(&mut db, "A");
         let param1 = new_parameter(&mut db, "A");
         let param2 = new_parameter(&mut db, "B");
         let args = type_arguments(vec![
-            (param1, owned(instance(string))),
-            (param2, immutable(instance(string))),
+            (param1, owned(instance(thing))),
+            (param2, immutable(instance(thing))),
         ]);
         let bounds = TypeBounds::new();
 
         assert_eq!(
             resolve(&mut db, &args, &bounds, immutable(parameter(param1))),
-            immutable(instance(string))
+            immutable(instance(thing))
         );
 
         assert_eq!(
             resolve(&mut db, &args, &bounds, immutable(parameter(param2))),
-            immutable(instance(string))
+            immutable(instance(thing))
         );
 
         assert_eq!(
             resolve(&mut db, &args, &bounds, mutable(parameter(param1))),
-            mutable(instance(string))
+            mutable(instance(thing))
         );
 
         assert_eq!(
@@ -655,40 +663,40 @@ mod tests {
                 &bounds,
                 mutable(parameter(param1))
             ),
-            immutable(instance(string))
+            immutable(instance(thing))
         );
 
         assert_eq!(
             resolve(&mut db, &args, &bounds, mutable(parameter(param2))),
-            immutable(instance(string))
+            immutable(instance(thing))
         );
     }
 
     #[test]
     fn test_type_parameter_as_uni() {
         let mut db = Database::new();
-        let string = TypeId::string();
+        let thing = new_type(&mut db, "A");
         let param1 = new_parameter(&mut db, "A");
         let param2 = new_parameter(&mut db, "B");
         let args = type_arguments(vec![
-            (param1, uni(instance(string))),
-            (param2, immutable_uni(instance(string))),
+            (param1, uni(instance(thing))),
+            (param2, immutable_uni(instance(thing))),
         ]);
         let bounds = TypeBounds::new();
 
         assert_eq!(
             resolve(&mut db, &args, &bounds, immutable(parameter(param1))),
-            immutable_uni(instance(string))
+            immutable_uni(instance(thing))
         );
 
         assert_eq!(
             resolve(&mut db, &args, &bounds, immutable(parameter(param2))),
-            immutable_uni(instance(string))
+            immutable_uni(instance(thing))
         );
 
         assert_eq!(
             resolve(&mut db, &args, &bounds, mutable(parameter(param1))),
-            mutable_uni(instance(string))
+            mutable_uni(instance(thing))
         );
 
         assert_eq!(
@@ -698,12 +706,12 @@ mod tests {
                 &bounds,
                 mutable(parameter(param1))
             ),
-            immutable_uni(instance(string))
+            immutable_uni(instance(thing))
         );
 
         assert_eq!(
             resolve(&mut db, &args, &bounds, mutable(parameter(param2))),
-            immutable_uni(instance(string))
+            immutable_uni(instance(thing))
         );
     }
 
