@@ -73,7 +73,7 @@ let BLOCK_SIZE = 64
 # An MD5 hasher.
 type pub Md5 {
   let @block: Block
-  let @words: Array[Int]
+  let @words: InlineArray[Int, 16]
   let mut @size: Int
   let mut @a: Int
   let mut @b: Int
@@ -100,7 +100,7 @@ type pub Md5 {
   fn pub static new -> Md5 {
     Md5(
       block: Block.new(BLOCK_SIZE),
-      words: Array.filled(with: 0, times: 16),
+      words: inline [16 * 0],
       size: 0,
       a: 0x67452301,
       b: 0xEFCDAB89,
@@ -110,9 +110,7 @@ type pub Md5 {
   }
 
   fn mut compress {
-    let words = @words
-
-    for i in 0.until(16) { words.set(i, @block.read_u32_le(i * 4)) }
+    for i in 0.until(16) { @words.set(i, @block.read_u32_le(i * 4)) }
 
     let mut a = @a
     let mut b = @b
@@ -141,7 +139,7 @@ type pub Md5 {
       }
 
       f = to_u32(
-        f.wrapping_add(a).wrapping_add(words.get(word).or_panic).wrapping_add(
+        f.wrapping_add(a).wrapping_add(@words.get(word).or_panic).wrapping_add(
           TABLE.get(i).or_panic,
         ),
       )

@@ -36,7 +36,7 @@ let BLOCK_SIZE = 64
 # A SHA1 hasher.
 type pub Sha1 {
   let @block: Block
-  let @words: Array[Int]
+  let @words: InlineArray[Int, 80]
   let mut @size: Int
   let mut @a: Int
   let mut @b: Int
@@ -64,7 +64,7 @@ type pub Sha1 {
   fn pub static new -> Sha1 {
     Sha1(
       block: Block.new(BLOCK_SIZE),
-      words: Array.filled(with: 0, times: 80),
+      words: inline [80 * 0],
       size: 0,
       a: 0x67452301,
       b: 0xEFCDAB89,
@@ -75,18 +75,16 @@ type pub Sha1 {
   }
 
   fn mut compress {
-    let words = @words
-
-    for i in 0.until(16) { words.set(i, @block.read_u32_be(i * 4)) }
+    for i in 0.until(16) { @words.set(i, @block.read_u32_be(i * 4)) }
 
     for i in 16.until(80) {
-      words.set(
+      @words.set(
         i,
         rotate_left_u32(
-          words.get(i - 3).or_panic
-            ^ words.get(i - 8).or_panic
-            ^ words.get(i - 14).or_panic
-            ^ words.get(i - 16).or_panic,
+          @words.get(i - 3).or_panic
+            ^ @words.get(i - 8).or_panic
+            ^ @words.get(i - 14).or_panic
+            ^ @words.get(i - 16).or_panic,
           1,
         ),
       )
@@ -104,7 +102,7 @@ type pub Sha1 {
         rotate_left_u32(a, 5)
           .wrapping_add((b & c) | (b.not & d))
           .wrapping_add(e)
-          .wrapping_add(words.get(i).or_panic)
+          .wrapping_add(@words.get(i).or_panic)
           .wrapping_add(0x5A827999),
       )
 
@@ -121,7 +119,7 @@ type pub Sha1 {
         rotate_left_u32(a, 5)
           .wrapping_add(b ^ c ^ d)
           .wrapping_add(e)
-          .wrapping_add(words.get(i).or_panic)
+          .wrapping_add(@words.get(i).or_panic)
           .wrapping_add(0x6ED9EBA1),
       )
 
@@ -138,7 +136,7 @@ type pub Sha1 {
         rotate_left_u32(a, 5)
           .wrapping_add((b & c) | (b & d) | (c & d))
           .wrapping_add(e)
-          .wrapping_add(words.get(i).or_panic)
+          .wrapping_add(@words.get(i).or_panic)
           .wrapping_add(0x8F1BBCDC),
       )
 
@@ -155,7 +153,7 @@ type pub Sha1 {
         rotate_left_u32(a, 5)
           .wrapping_add(b ^ c ^ d)
           .wrapping_add(e)
-          .wrapping_add(words.get(i).or_panic)
+          .wrapping_add(@words.get(i).or_panic)
           .wrapping_add(0xCA62C1D6),
       )
 

@@ -78,7 +78,7 @@ let SHA512_TABLE = [
 # A SHA256 hasher.
 type pub Sha256 {
   let @block: Block
-  let @words: Array[Int]
+  let @words: InlineArray[Int, 64]
   let mut @size: Int
   let mut @a: Int
   let mut @b: Int
@@ -109,7 +109,7 @@ type pub Sha256 {
   fn pub static new -> Sha256 {
     Sha256(
       block: Block.new(SHA256_BLOCK_SIZE),
-      words: Array.filled(with: 0, times: 64),
+      words: inline [64 * 0],
       size: 0,
       a: 0x6A09E667,
       b: 0xBB67AE85,
@@ -123,13 +123,11 @@ type pub Sha256 {
   }
 
   fn mut compress {
-    let words = @words
-
-    for i in 0.until(16) { words.set(i, @block.read_u32_be(i * 4)) }
+    for i in 0.until(16) { @words.set(i, @block.read_u32_be(i * 4)) }
 
     for i in 16.until(64) {
-      let w15 = words.get(i - 15).or_panic
-      let w2 = words.get(i - 2).or_panic
+      let w15 = @words.get(i - 15).or_panic
+      let w2 = @words.get(i - 2).or_panic
       let s0 = to_u32(
         rotate_right_u32(w15, 7)
           ^ rotate_right_u32(w15, 18)
@@ -142,14 +140,14 @@ type pub Sha256 {
           ^ shift_right_u32(w2, 10),
       )
 
-      words.set(
+      @words.set(
         i,
         to_u32(
-          words
+          @words
             .get(i - 16)
             .or_panic
             .wrapping_add(s0)
-            .wrapping_add(words.get(i - 7).or_panic)
+            .wrapping_add(@words.get(i - 7).or_panic)
             .wrapping_add(s1),
         ),
       )
@@ -185,7 +183,7 @@ type pub Sha256 {
           .wrapping_add(s1)
           .wrapping_add(ch)
           .wrapping_add(SHA256_TABLE.get(i).or_panic)
-          .wrapping_add(words.get(i).or_panic),
+          .wrapping_add(@words.get(i).or_panic),
       )
       let temp2 = to_u32(s0.wrapping_add(maj))
 
@@ -239,7 +237,7 @@ impl Hasher for Sha256 {
 # A SHA512 hasher.
 type pub Sha512 {
   let @block: Block
-  let @words: Array[Int]
+  let @words: InlineArray[Int, 80]
   let mut @size: Int
   let mut @a: Int
   let mut @b: Int
@@ -270,7 +268,7 @@ type pub Sha512 {
   fn pub static new -> Sha512 {
     Sha512(
       block: Block.new(SHA512_BLOCK_SIZE),
-      words: Array.filled(with: 0, times: 80),
+      words: inline [80 * 0],
       size: 0,
       a: 0x6A09E667F3BCC908,
       b: -0x4498517A7B3558C5,
@@ -284,23 +282,21 @@ type pub Sha512 {
   }
 
   fn mut compress {
-    let words = @words
-
-    for i in 0.until(16) { words.set(i, @block.read_u64_be(i * 8)) }
+    for i in 0.until(16) { @words.set(i, @block.read_u64_be(i * 8)) }
 
     for i in 16.until(80) {
-      let w15 = words.get(i - 15).or_panic
-      let w2 = words.get(i - 2).or_panic
+      let w15 = @words.get(i - 15).or_panic
+      let w2 = @words.get(i - 2).or_panic
       let s0 = w15.rotate_right(1) ^ w15.rotate_right(8) ^ (w15 >>> 7)
       let s1 = w2.rotate_right(19) ^ w2.rotate_right(61) ^ (w2 >>> 6)
 
-      words.set(
+      @words.set(
         i,
-        words
+        @words
           .get(i - 16)
           .or_panic
           .wrapping_add(s0)
-          .wrapping_add(words.get(i - 7).or_panic)
+          .wrapping_add(@words.get(i - 7).or_panic)
           .wrapping_add(s1),
       )
     }
@@ -324,7 +320,7 @@ type pub Sha512 {
         .wrapping_add(s1)
         .wrapping_add(ch)
         .wrapping_add(SHA512_TABLE.get(i).or_panic)
-        .wrapping_add(words.get(i).or_panic)
+        .wrapping_add(@words.get(i).or_panic)
 
       let temp2 = s0.wrapping_add(maj)
 

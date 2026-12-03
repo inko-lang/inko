@@ -25,9 +25,6 @@ let XCHACHA_NONCE_SIZE = 192 / 8
 # The size in bytes of a ChaCha block.
 let BLOCK_SIZE = 64
 
-# The number of values in a matrix.
-let MATRIX_SIZE = 16
-
 # The default counter value of a ChaCha cipher.
 let DEFAULT_COUNTER = 0
 
@@ -72,7 +69,7 @@ fn pub hchacha20(key: ref ByteArray, nonce: ref ByteArray) -> ByteArray {
 
   let out = ByteArray.filled(with: 0, times: 32)
   let matrix = Matrix(
-    words: [
+    words: inline [
       0x61707865,
       0x3320646E,
       0x79622D32,
@@ -106,11 +103,11 @@ fn pub hchacha20(key: ref ByteArray, nonce: ref ByteArray) -> ByteArray {
 }
 
 type inline Matrix {
-  let @words: Array[Int]
+  let @words: InlineArray[Int, 16]
   let @iters: Int
 
   fn inline static empty(iters: Int) -> Matrix {
-    Matrix(words: Array.filled(with: 0, times: MATRIX_SIZE), iters: iters)
+    Matrix(words: inline [16 * 0], iters: iters)
   }
 
   fn inline mut quarter_round(a: Int, b: Int, c: Int, d: Int) {
@@ -237,7 +234,7 @@ type pub inline ChaCha {
 
     ChaCha(
       matrix: Matrix(
-        words: [
+        words: inline [
           0x61707865,
           0x3320646E,
           0x79622D32,
@@ -367,7 +364,7 @@ type pub inline ChaCha {
     loop {
       let mut i = 0
 
-      while i < MATRIX_SIZE {
+      while i < @matrix.size {
         @tmp.set(i, @matrix.get(i))
         i += 1
       }
@@ -376,7 +373,7 @@ type pub inline ChaCha {
 
       let mut i = 0
 
-      while i < MATRIX_SIZE {
+      while i < @matrix.size {
         @tmp.set(i, to_u32(@tmp.get(i).wrapping_add(@matrix.get(i))))
         little.write_u32(@tmp.get(i), into: @buffer, at: i.wrapping_mul(4))
         i = i.wrapping_add(1)
@@ -482,7 +479,7 @@ type pub inline XChaCha {
     XChaCha(
       ChaCha(
         matrix: Matrix(
-          words: [
+          words: inline [
             0x61707865,
             0x3320646E,
             0x79622D32,
