@@ -3,6 +3,7 @@
 set -e
 
 USER=web
+SERVER=web.srv.yorickpeterse.com
 KEY="~/.ssh/id_ed25519"
 HOSTS="scripts/known_hosts"
 BASE="${1}"
@@ -20,9 +21,9 @@ then
     KEY="deploy_key"
 fi
 
-ssh -o "User=${USER}" \
-    -o "UserKnownHostsFile=${HOSTS}" \
+ssh -o "UserKnownHostsFile=${HOSTS}" \
     -i "${KEY}" \
+    "${USER}@${SERVER}" \
     "rm ${BASE}/latest && ln -s ${BASE}/${REF} ${BASE}/latest"
 
 if [[ "${SSH_PRIVATE_KEY}" != '' ]]
