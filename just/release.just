@@ -26,7 +26,7 @@ MANIFEST_NAME := "manifest.txt"
 MANIFEST := f"{{ TMP_DIR }}/{{ MANIFEST_NAME }}"
 
 # The local path to the directory containing cross-compilation runtimes
-RUNTIMES := "tmp/runtimes"
+RUNTIMES := f"tmp/runtimes/{{ VERSION }}"
 
 # The directory to upload runtime libraries to.
 RUNTIMES_TARGET := f"/var/lib/shost/sites/releases.inko-lang.org/runtimes/{{ VERSION }}"
@@ -58,11 +58,13 @@ runtime target:
     mkdir -p "{{ RUNTIMES }}/{{ target }}"
     cargo build -p rt --release
     cp target/release/libinko.a "{{ RUNTIMES }}/{{ target }}"
-    tar --directory "{{ RUNTIMES }}" --create --gzip \
+    tar --directory "{{ RUNTIMES }}" \
+        --create \
+        --gzip \
         --file "{{ RUNTIMES }}/{{ target }}.tar.gz" \
         "{{ target }}"
-    scripts/scp.sh "{{ RUNTIMES }}/{{ target }}.tar.gz" \
-        "{{ SERVER }}:{{ RUNTIMES_TARGET }}"
+    rm -rf "{{ RUNTIMES }}/{{ target }}"
+    scripts/scp.sh -r "{{ RUNTIMES }}" "{{ SERVER }}:{{ RUNTIMES_TARGET }}"
 
 # Upload the source archive
 source:
