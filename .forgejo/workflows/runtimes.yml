@@ -27,6 +27,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: just release runtime ${{ matrix.target.name }}
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
 
   freebsd:
     strategy:
@@ -41,6 +43,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: just release runtime ${{ matrix.target.name }}
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
 
   macos:
     strategy:
@@ -53,3 +57,5 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: just release runtime ${{ matrix.target.name }}
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
