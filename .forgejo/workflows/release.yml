@@ -42,10 +42,14 @@ jobs:
     with:
       release: true
 
+  # Building documentation may not yet work with the newly built images, so we
+  # build the images _after_ the documentation is built using the previously
+  # released Inko version.
   image:
     name: Image
     needs:
       - tests
+      - docs
     uses: ./.forgejo/workflows/image.yml
     secrets: inherit
     with:
