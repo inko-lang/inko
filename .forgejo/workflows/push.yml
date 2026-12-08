@@ -5,6 +5,11 @@ on:
   push:
     branches:
       - '**'
+    paths:
+      # We _don't_ run this workflow when the changelog is modified, as this is
+      # the easiest/least insane way of preventing both the push and release
+      # workflows from running whenever a new release is pushed.
+      - '!CHANGELOG.md'
   workflow_dispatch:
   pull_request:
 
