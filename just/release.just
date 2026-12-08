@@ -29,7 +29,7 @@ MANIFEST := f"{{ TMP_DIR }}/{{ MANIFEST_NAME }}"
 RUNTIMES := f"tmp/runtimes/{{ VERSION }}"
 
 # The directory to upload runtime libraries to.
-RUNTIMES_TARGET := f"/var/lib/shost/sites/releases.inko-lang.org/runtimes/{{ VERSION }}"
+RUNTIMES_TARGET := f"/var/lib/shost/sites/releases.inko-lang.org/runtimes"
 
 # Create the files and directories necessary for a release
 prepare:
