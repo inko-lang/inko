@@ -6,7 +6,7 @@ USER=web
 KEY="~/.ssh/id_ed25519"
 HOSTS="scripts/known_hosts"
 
-if [[ -v SSH_PRIVATE_KEY ]]
+if [[ "${SSH_PRIVATE_KEY}" != '' ]]
 then
     echo -e "${SSH_PRIVATE_KEY}" > deploy_key
     chmod 600 deploy_key
@@ -18,7 +18,7 @@ scp -o "User=${USER}" \
     -i "${KEY}" \
     $@
 
-if [[ -v SSH_PRIVATE_KEY ]]
+if [[ "${SSH_PRIVATE_KEY}" != '' ]]
 then
     rm deploy_key
 fi

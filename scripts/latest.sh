@@ -13,7 +13,7 @@ then
     exit 0
 fi
 
-if [[ -v SSH_PRIVATE_KEY ]]
+if [[ "${SSH_PRIVATE_KEY}" != '' ]]
 then
     echo -e "${SSH_PRIVATE_KEY}" > deploy_key
     chmod 600 deploy_key
@@ -25,7 +25,7 @@ ssh -o "User=${USER}" \
     -i "${KEY}" \
     "rm ${BASE}/latest && ln -s ${BASE}/${REF} ${BASE}/latest"
 
-if [[ -v SSH_PRIVATE_KEY ]]
+if [[ "${SSH_PRIVATE_KEY}" != '' ]]
 then
     rm deploy_key
 fi
