@@ -26,7 +26,7 @@ jobs:
       image: ghcr.io/inko-lang/ci/${{ matrix.target.image }}:latest
     steps:
       - uses: actions/checkout@v7
-      - run: just release runtimes ${{ matrix.target.name }}
+      - run: just release runtime ${{ matrix.target.name }}
 
   freebsd:
     strategy:
@@ -40,7 +40,7 @@ jobs:
     runs-on: ${{ matrix.target.runner }}
     steps:
       - uses: actions/checkout@v7
-      - run: just release runtimes ${{ matrix.target.name }}
+      - run: just release runtime ${{ matrix.target.name }}
 
   macos:
     strategy:
@@ -52,4 +52,4 @@ jobs:
     runs-on: ${{ matrix.target.runner }}
     steps:
       - uses: actions/checkout@v7
-      - run: just release runtimes ${{ matrix.target.name }}
+      - run: just release runtime ${{ matrix.target.name }}
