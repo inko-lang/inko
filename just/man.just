@@ -1,3 +1,4 @@
+set unstable
 set no-cd
 
 # The base directory/site to deploy to.
@@ -5,7 +6,7 @@ TARGET := "/var/lib/shost/sites/docs.inko-lang.org"
 
 # Build or publish the manual
 ci ref="main":
-    just man {{ if ref == "main" { "publish" } else { "build" } }} {{ ref }}
+    just man {{ build_task(ref) }}
     just man latest {{ ref }}
 
 # Build the manual
@@ -25,3 +26,5 @@ publish ref="main": (build ref)
 # Update the "latest" tag.
 latest ref:
     scripts/latest.sh "{{ TARGET }}/manual" "{{ ref }}"
+
+build_task(ref) := if ref =~ '^(main|v\d+\.\d+\.\d+)$' { 'publish' } else { 'build' }
