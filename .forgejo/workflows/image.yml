@@ -60,6 +60,19 @@ jobs:
         run: just image login ${{ secrets.REGISTRY_TOKEN }}
       - name: Create and push manifest
         run: just image manifest ${{ inputs.tag }}${{ matrix.suffix }}
+
+  latest:
+    if: ${{ forge.ref_type == 'tag' }}
+    name: ${{ inputs.tag }}:latest
+    runs-on: home-linux-amd64
+    needs:
+      - manifest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Log in to the registry
+        run: just image login ${{ secrets.REGISTRY_TOKEN }}
       - name: Update the latest tag
-        if: ${{ forge.ref_type == 'tag' }}
-        run: just image latest ${{ inputs.tag }}${{ matrix.suffix }} image push latest${{ matrix.suffix }}
+        run: just image latest ${{ inputs.tag }}
+      - name: Push the tag
+        run: just image push latest

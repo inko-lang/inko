@@ -28,6 +28,7 @@ push tag:
 
 # Tag an image as the latest image.
 latest tag:
+    buildah pull "{{ fqn(tag) }}"
     buildah tag "{{ fqn(tag) }}" "{{ fqn('latest') }}"
 
 # Create and push a manifest of multi-arch tags
