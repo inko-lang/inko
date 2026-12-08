@@ -74,7 +74,7 @@ source: archive
 manifest:
     scripts/scp.sh "{{ SERVER }}:{{ TARGET }}/{{ MANIFEST_NAME }}" "{{ MANIFEST }}"
     echo "{{ VERSION }}" >> "{{ MANIFEST }}"
-    sort --version-sort "{{ MANIFEST }}"
+    sort --unique --version-sort "{{ MANIFEST }}" -o "{{ MANIFEST }}"
     scripts/scp.sh "{{ MANIFEST }}" "{{ SERVER }}:{{ TARGET }}/{{ MANIFEST_NAME }}"
 
 # Update the changelog
