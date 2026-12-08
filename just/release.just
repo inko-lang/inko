@@ -66,8 +66,8 @@ runtime target:
     rm -rf "{{ RUNTIMES }}/{{ target }}"
     scripts/scp.sh -r "{{ RUNTIMES }}" "{{ SERVER }}:{{ RUNTIMES_TARGET }}"
 
-# Upload the source archive
-source:
+# Create and upload the source archive
+source: archive
     scripts/scp.sh "{{ ARCHIVE }}" "{{ SERVER }}:{{ TARGET }}/{{ VERSION }}.tar.gz"
 
 # Updates the release manifest
