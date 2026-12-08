@@ -4,6 +4,81 @@
 Entries from before version 0.10.0 are no longer included, but can be viewed
 [here](https://github.com/inko-lang/inko/blob/f9c01b86af70596021e649be5d43ec2a22b6d298/CHANGELOG.md).
 
+## 0.22.0 (2026-12-08)
+
+### Added
+
+- [Refactor package adding logic and output](https://github.com/inko-lang/inko/commit/3d9a5ff3388830ef1ebc948162afa8df6a1886e1)
+- [Reintroduce the ToPath trait](https://github.com/inko-lang/inko/commit/6301625804148be2125495d02523b5225d6eedd5)
+- [Include release/changelog files for new projects](https://github.com/inko-lang/inko/commit/52e02360548b05d9a21216432d0c2ae35717e449)
+- [Include a README when generating projects](https://github.com/inko-lang/inko/commit/700a415bb68799eb25ee07a50c1dbb91147c484a)
+- [Include a license when generating a project](https://github.com/inko-lang/inko/commit/62fac15a63a4466ba1fcb35528d35dc3ab196a4d)
+- [Support Codeberg workflows for `inko init`](https://github.com/inko-lang/inko/commit/a8b2e793cecb27bc90c47414b4d62728cabce9ff)
+- [Build images for both Fedora and Alpine](https://github.com/inko-lang/inko/commit/ccf7fa8a0cc68866aeb4b4451b13eb7b77b535cc)
+- [Add method for getting the current PID](https://github.com/inko-lang/inko/commit/b788b3368af9ed10152d935a3f1a4d9d2eccb2b3)
+- [Allow limiting threads when running `inko test`](https://github.com/inko-lang/inko/commit/a2dadcdf39e94b41a3a9c0fdccbb1f8cdbfdb1e1)
+- [Allow "codeberg.org" as a package shorthand.](https://github.com/inko-lang/inko/commit/f61a046b1983e8dcd5eec9bf9653c7ac789cfc2c)
+- [Support pattern matching against array slices](https://github.com/inko-lang/inko/commit/48ec5e719d584aac3616b49fa790a87db7068326)
+- [Add Bytes.indexes_of](https://github.com/inko-lang/inko/commit/8b1af0783a5da1ce5ec450a35e47cde3e7ff291c)
+- [Add std.env.find_executable](https://github.com/inko-lang/inko/commit/d106a732a421fa0d62029878499dad0b1257e57a)
+- [Add support for fixed-size inline arrays](https://github.com/inko-lang/inko/commit/14c9ca5842889b65c072a3421a9560d7e5fcd121)
+- [Add various extra methods to the Scalar type](https://github.com/inko-lang/inko/commit/812c4b3400dd70d2494d77e5104cc073f193a3c6)
+- [Make it easier to wrap Result errors](https://github.com/inko-lang/inko/commit/e8ef6c8e27be4cc0580cae203c1b897942cc2f99)
+- [Allow sandboxing of applications](https://github.com/inko-lang/inko/commit/088b45b6d9b85b239c132d70fc660f46eb698d0b)
+- [Add support for packed extern types](https://github.com/inko-lang/inko/commit/b3e42638dd4f4db9cd9cdde999dfecb10e2b678f)
+- [Allow updating of inline values through mutating methods](https://github.com/inko-lang/inko/commit/6e74f67002c470d9d7e953218e3d4d59bb1eb798)
+- [Add String.from_pointer_and_size](https://github.com/inko-lang/inko/commit/482e527ea7869d1e08c24ad871863d5e83b957aa)
+
+### Fixed
+
+- [Don't always turn borrows of C types into pointers](https://github.com/inko-lang/inko/commit/55f77436669f94f60d4c0ff3158df792b5568fe6)
+- [Remove outdated Blake2b digest size comment](https://github.com/inko-lang/inko/commit/1529ce7bfad1a59777f015e38808b48c02fde722)
+- [Verify type parameter bounds when reopening types](https://github.com/inko-lang/inko/commit/3f7d49bc3dbd3e8203689fe8cb601929480d9816)
+- [Include source paths in object cache hashes](https://github.com/inko-lang/inko/commit/448b3ddaa8eb92f445d4d57379c36d6743b31397)
+- [`epoll_event` is only packed on AMD64](https://github.com/inko-lang/inko/commit/d3a302e7dd9985a4cf1d62e80bcca6aa59491f51)
+- [Add /usr/lib and /usr/lib64 to the sandbox](https://github.com/inko-lang/inko/commit/29826d5bc6cf300b12c32fb524e15296786bf67e)
+- [Handle refused connections reported as EISCONN](https://github.com/inko-lang/inko/commit/917ab45fcb054006590e0d839fbc00149ab5f6e2)
+- [Rename various read_iN/write_iN methods](https://github.com/inko-lang/inko/commit/b0bdf3ac924062d57e272e4bff448f6b4e97588e)
+- [Split static/module methods into their own module](https://github.com/inko-lang/inko/commit/c7c355d0f3a715c2d52fc1aaa476119f4df29022)
+- [Fix generating struct return layouts](https://github.com/inko-lang/inko/commit/801930494038e6a3f0441ef500c00796c2b7ae13)
+- [Fix the type for Poll.registered](https://github.com/inko-lang/inko/commit/b1e7dc5862f720643e802af4baf88d44b73a38f4)
+- [Update the Host header when following redirects](https://github.com/inko-lang/inko/commit/ce7d14f973f890d4736d3ae9d95274aa416ea98a)
+- [Fix Array slicing example and bounds checking](https://github.com/inko-lang/inko/commit/4ec16046f5d695ae5ae92db1239c79e47e6fd3be)
+- [Specialize reflect.size_of to an intrinsic](https://github.com/inko-lang/inko/commit/09005de9d95831abfecae8fbe0e568723d8e4ae7)
+- [Fix outdated Equal example in the traits docs](https://github.com/inko-lang/inko/commit/bca408d66d124b23da01562d7eaa2f99c6f664b0)
+
+### Changed
+
+- [Rename path joining methods](https://github.com/inko-lang/inko/commit/e873c155b8d4642ec8c6eab7c788df229be963a3)
+- [Refactor FlatMap to support inline iterators](https://github.com/inko-lang/inko/commit/ed7f3fab37e662c9a7452faa746046be6f35a82e)
+- [Install Node in the container image](https://github.com/inko-lang/inko/commit/45af188a535ac71a578b961b500de197bfe0996b)
+- [Update webpki-root-certs](https://github.com/inko-lang/inko/commit/af41d0b0dd44d972fa578c211936ebb95576b60d)
+- [Update rustls](https://github.com/inko-lang/inko/commit/70681e2ca29aa105d57fabe951176e8d1db18464)
+- [Remove Int.times in favor of for loops](https://github.com/inko-lang/inko/commit/29c5256b172b391bb4dd69769a19109576fe28a9)
+- [Use InlineArray in the Argon2 implementation](https://github.com/inko-lang/inko/commit/6fe5c992185e83defdbe73f9c3788fab8b1558e8)
+- [Use InlineArray in Int.format](https://github.com/inko-lang/inko/commit/e0523d636f1429c6f19c2eac12749ee5381b4981)
+- [Use InlineArray in the Blake2b implementation](https://github.com/inko-lang/inko/commit/084c5202bec8f18937c75835ce91142cd0c6b4f5)
+- [String.substring returns a Slice[String]](https://github.com/inko-lang/inko/commit/6a8c35364756aedfa17ffa0fc3197ed25b3fbf4d)
+- [Turn the Scalars iterator into an inline type](https://github.com/inko-lang/inko/commit/7f09d5a92c6a066b1c93a23f373ef056757b6ff5)
+- [Rename `std.uri.Path.from_slice` to `from_iter`](https://github.com/inko-lang/inko/commit/021f4f6bbd1b95ce9c9a5a4d2569435c5a898c68)
+- [Start worker threads using a dedicated thread](https://github.com/inko-lang/inko/commit/2eb9e9c0ce01059b532f72a9852c9d01b755a06d)
+- [Require Rust 1.89 or newer](https://github.com/inko-lang/inko/commit/2bfbecdc7dfb78d147b83c1cc157a940edd31f66)
+- [Update rustls and graviola](https://github.com/inko-lang/inko/commit/d1ec416119883a3ba98adcbcccc1a1d7ef2dca8c)
+- [Improve in-place update support in various places](https://github.com/inko-lang/inko/commit/2efe4ee34d60edab63807362a93850ca9c67362c)
+- [Make ptr.add and ptr.null public methods](https://github.com/inko-lang/inko/commit/1b43b684764b2404cdec29ad5b843c92728fb66a)
+
+### Performance improvements
+
+- [Use inline arrays for several cryptographic types](https://github.com/inko-lang/inko/commit/310e38b37d5ca189a01c78922bfe4c28a609c623)
+- [Always inline std.endian methods](https://github.com/inko-lang/inko/commit/c23791574ab22774278414a7825bcfe23a5a84f3)
+- [Optimize `Array` for copy types in certain places](https://github.com/inko-lang/inko/commit/37745cb12948acd971e9dfab5f90e96135179ab2)
+- [Check formatting in parallel and reduce RAM usage](https://github.com/inko-lang/inko/commit/fc40488c531b8e78f67ed3d2156d4db133a8f4d8)
+- [Make Chars an inline iterator](https://github.com/inko-lang/inko/commit/93c09ae619580d7153e90470e4e7cfc05c76333b)
+- [Remove use of boxed Rust iterator for Chars](https://github.com/inko-lang/inko/commit/073432d11df000f69dca706fb76d3d6f499fb4b3)
+- [Yields slices when iterating over graphemes](https://github.com/inko-lang/inko/commit/0fb06bfdd06d23ed834dd319172c663a04195118)
+- [Perform TLS handshakes asynchronously](https://github.com/inko-lang/inko/commit/d847f9e326a116cabe2431f7eed6a09c7ab63163)
+- [Don't allocate when stripping/trimming a String](https://github.com/inko-lang/inko/commit/24b64816baf1cfeae6d46072d7e5ad43be1ec689)
+
 ## 0.21.1 (2026-07-20)
 
 ### Fixed
