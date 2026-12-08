@@ -153,11 +153,30 @@ pub(crate) struct TupleLiteral {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct InlineArrayConstantSize {
+    pub(crate) name: String,
+    pub(crate) location: Location,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct InlineArrayIntSize {
+    pub(crate) value: i64,
+    pub(crate) location: Location,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum InlineArraySize {
+    Int(Box<InlineArrayIntSize>),
+    Constant(Box<InlineArrayConstantSize>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct InlineArrayLiteral {
     pub(crate) type_id: Option<types::TypeId>,
     pub(crate) value_type: types::TypeRef,
     pub(crate) resolved_type: types::TypeRef,
     pub(crate) values: Vec<Expression>,
+    pub(crate) size: Option<InlineArraySize>,
     pub(crate) location: Location,
 }
 
@@ -2404,24 +2423,35 @@ impl<'a> LowerToHir<'a> {
         &mut self,
         node: ast::InlineArray,
     ) -> Box<InlineArrayLiteral> {
-        let values = if let Some(rep) = node.repeat {
-            let num = self.int_literal(rep).value as usize;
-            let mut vals = self.values(node.values);
+        let size = if let Some(size) = node.size {
+            match size {
+                ast::InlineArraySize::Int(n) => {
+                    let n = self.int_literal(*n);
 
-            for _ in 0..num.saturating_sub(1) {
-                vals.push(vals[0].clone());
+                    Some(InlineArraySize::Int(Box::new(InlineArrayIntSize {
+                        value: n.value,
+                        location: n.location,
+                    })))
+                }
+                ast::InlineArraySize::Constant(n) => {
+                    Some(InlineArraySize::Constant(Box::new(
+                        InlineArrayConstantSize {
+                            name: n.name,
+                            location: n.location,
+                        },
+                    )))
+                }
             }
-
-            vals
         } else {
-            self.values(node.values)
+            None
         };
 
         Box::new(InlineArrayLiteral {
             type_id: None,
             value_type: types::TypeRef::Unknown,
             resolved_type: types::TypeRef::Unknown,
-            values,
+            values: self.values(node.values),
+            size,
             location: node.location,
         })
     }
@@ -6111,6 +6141,7 @@ mod tests {
                     value: 10,
                     location: cols(16, 17)
                 }))],
+                size: None,
                 location: cols(8, 18)
             }))
         );
@@ -6126,23 +6157,39 @@ mod tests {
                 type_id: None,
                 value_type: types::TypeRef::Unknown,
                 resolved_type: types::TypeRef::Unknown,
-                values: vec![
-                    Expression::Int(Box::new(IntLiteral {
-                        resolved_type: types::TypeRef::Unknown,
-                        value: 10,
-                        location: cols(20, 21)
-                    })),
-                    Expression::Int(Box::new(IntLiteral {
-                        resolved_type: types::TypeRef::Unknown,
-                        value: 10,
-                        location: cols(20, 21)
-                    })),
-                    Expression::Int(Box::new(IntLiteral {
-                        resolved_type: types::TypeRef::Unknown,
-                        value: 10,
-                        location: cols(20, 21)
-                    })),
-                ],
+                values: vec![Expression::Int(Box::new(IntLiteral {
+                    resolved_type: types::TypeRef::Unknown,
+                    value: 10,
+                    location: cols(20, 21)
+                })),],
+                size: Some(InlineArraySize::Int(Box::new(
+                    InlineArrayIntSize { value: 3, location: cols(16, 16) }
+                ))),
+                location: cols(8, 22)
+            }))
+        );
+    }
+    #[test]
+    fn test_lower_repeating_inline_array_with_constant() {
+        let hir = lower_expr("fn a { inline [N * 10] }").0;
+
+        assert_eq!(
+            hir,
+            Expression::InlineArray(Box::new(InlineArrayLiteral {
+                type_id: None,
+                value_type: types::TypeRef::Unknown,
+                resolved_type: types::TypeRef::Unknown,
+                values: vec![Expression::Int(Box::new(IntLiteral {
+                    resolved_type: types::TypeRef::Unknown,
+                    value: 10,
+                    location: cols(20, 21)
+                })),],
+                size: Some(InlineArraySize::Constant(Box::new(
+                    InlineArrayConstantSize {
+                        name: "N".to_string(),
+                        location: cols(16, 16)
+                    }
+                ))),
                 location: cols(8, 22)
             }))
         );

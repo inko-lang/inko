@@ -6377,15 +6377,23 @@ impl TypeEnum {
         if let TypeEnum::TypeInstance(i) = self { Some(i) } else { None }
     }
 
-    pub fn inline_array(
+    pub fn inline_array_with_known_size(
         db: &mut Database,
         of: TypeRef,
         size: usize,
     ) -> TypeEnum {
+        Self::inline_array(db, of, TypeRef::Int(size as _))
+    }
+
+    pub fn inline_array(
+        db: &mut Database,
+        of: TypeRef,
+        size: TypeRef,
+    ) -> TypeEnum {
         TypeEnum::TypeInstance(TypeInstance::with_types(
             db,
             TypeId::inline_array(),
-            vec![of, TypeRef::Int(size as i64)],
+            vec![of, size],
         ))
     }
 

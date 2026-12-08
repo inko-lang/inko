@@ -161,11 +161,15 @@ To create an `InlineArray` that repeats a value N times, use the syntax
 inline [3 * 'developers'] # => inline ['developers', 'developers', 'developers']
 ```
 
-This syntax is lowered as if the expression (`'developers'` in this case) is
-repeated explicitly, meaning the above is lowered into this:
+When using this syntax, the type of each value _must_ be a `copy` or `extern`
+type. This means the following won't work because `Person` isn't a `copy` type:
 
 ```inko
-inline ['developers', 'developers', 'developers']
+type Person {
+  let @name: String
+}
+
+inline [2 * Person('Alice')]
 ```
 
 Because an `InlineArray` is allocated on the stack, its semantics are the same

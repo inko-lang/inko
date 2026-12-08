@@ -163,7 +163,7 @@ pub(crate) fn inline_array(
     of: TypeRef,
     size: usize,
 ) -> TypeEnum {
-    TypeEnum::inline_array(db, of, size)
+    TypeEnum::inline_array_with_known_size(db, of, size)
 }
 
 pub(crate) fn generic_trait_instance_id(

@@ -1543,9 +1543,13 @@ impl Document {
     }
 
     fn inline_array(&mut self, mut node: nodes::InlineArray) -> Node {
-        if let Some(rep) = node.repeat {
+        if let Some(rep) = node.size {
             let expr = self.expression(node.values.pop().unwrap());
-            let body = vec![Node::Text(rep.value), Node::Literal(" * "), expr];
+            let rep = match rep {
+                nodes::InlineArraySize::Int(n) => Node::Text(n.value),
+                nodes::InlineArraySize::Constant(n) => Node::Text(n.name),
+            };
+            let body = vec![rep, Node::Literal(" * "), expr];
             let nodes = vec![
                 Node::Literal("inline ["),
                 Node::Line,

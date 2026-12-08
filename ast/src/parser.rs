@@ -1915,13 +1915,23 @@ impl<'a> Parser<'a> {
 
         let mut values = Vec::new();
 
-        if self.peek().kind == TokenKind::Integer {
-            let int = self.next();
+        if matches!(self.peek().kind, TokenKind::Integer | TokenKind::Constant)
+        {
+            let num = self.next();
 
             if self.peek().kind == TokenKind::Mul {
                 self.next();
 
-                let rep = self.integer(int);
+                let rep = match num.kind {
+                    TokenKind::Integer => {
+                        InlineArraySize::Int(Box::new(self.integer(num)))
+                    }
+                    TokenKind::Constant => {
+                        InlineArraySize::Constant(Box::new(Constant::from(num)))
+                    }
+                    _ => unreachable!(),
+                };
+
                 let tok = self.require()?;
                 let val = self.expression(tok)?;
                 let close = self.expect(TokenKind::BracketClose)?;
@@ -1930,11 +1940,11 @@ impl<'a> Parser<'a> {
 
                 return Ok(Expression::InlineArray(Box::new(InlineArray {
                     values: vec![val],
-                    repeat: Some(rep),
+                    size: Some(rep),
                     location,
                 })));
             } else {
-                values.push(self.expression(int)?);
+                values.push(self.expression(num)?);
                 self.next_if_comma();
             }
         }
@@ -1948,7 +1958,7 @@ impl<'a> Parser<'a> {
 
                 return Ok(Expression::InlineArray(Box::new(InlineArray {
                     values,
-                    repeat: None,
+                    size: None,
                     location,
                 })));
             }
@@ -7063,7 +7073,7 @@ mod tests {
                     value: "10".to_string(),
                     location: cols(9, 10)
                 }))],
-                repeat: None,
+                size: None,
                 location: cols(1, 11)
             }))
         );
@@ -7081,7 +7091,7 @@ mod tests {
                         location: cols(13, 14)
                     })),
                 ],
-                repeat: None,
+                size: None,
                 location: cols(1, 15)
             }))
         );
@@ -7093,10 +7103,25 @@ mod tests {
                     value: "10".to_string(),
                     location: cols(13, 14)
                 }))],
-                repeat: Some(IntLiteral {
+                size: Some(InlineArraySize::Int(Box::new(IntLiteral {
                     value: "2".to_string(),
                     location: cols(9, 9)
-                }),
+                }))),
+                location: cols(1, 15)
+            }))
+        );
+        assert_eq!(
+            expr("inline [N * 10]"),
+            Expression::InlineArray(Box::new(InlineArray {
+                values: vec![Expression::Int(Box::new(IntLiteral {
+                    value: "10".to_string(),
+                    location: cols(13, 14)
+                }))],
+                size: Some(InlineArraySize::Constant(Box::new(Constant {
+                    source: None,
+                    name: "N".to_string(),
+                    location: cols(9, 9)
+                }))),
                 location: cols(1, 15)
             }))
         );

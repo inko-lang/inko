@@ -19,11 +19,19 @@ impl Drop for Dropper {
 
 type Thing {}
 
+fn numbers[N: Int] -> InlineArray[Int, N] {
+  inline [N * 4]
+}
+
 fn pub tests(t: mut Tests) {
   t.test('Creating an InlineArray using the repeat syntax', fn (t) {
     let a = inline [10 * 2]
 
     t.equal(a, inline [2, 2, 2, 2, 2, 2, 2, 2, 2, 2])
+  })
+
+  t.test('Creating an InlineArray with a generic size', fn (t) {
+    t.equal(numbers[2], inline [4, 4])
   })
 
   t.test('InlineArray.size', fn (t) {

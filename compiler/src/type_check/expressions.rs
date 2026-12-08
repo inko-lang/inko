@@ -1600,7 +1600,40 @@ impl<'a> CheckMethodBody<'a> {
             }
         }
 
-        let ins = TypeEnum::inline_array(self.db_mut(), first, vals.len());
+        let len = match node.size.as_mut() {
+            Some(hir::InlineArraySize::Int(n)) => TypeRef::Int(n.value),
+            Some(hir::InlineArraySize::Constant(n)) => {
+                if let Some(Symbol::TypeParameter(id)) = scope
+                    .surrounding_type
+                    .as_type_enum(self.db())
+                    .unwrap()
+                    .named_type(self.db_mut(), &n.name)
+                    .or_else(|| self.method.named_type(self.db(), &n.name))
+                    && id.is_int(self.db())
+                {
+                    TypeRef::Any(TypeEnum::RigidTypeParameter(id))
+                } else {
+                    self.state.diagnostics.constant_not_compile_time_int(
+                        &n.name,
+                        self.file(),
+                        n.location,
+                    );
+
+                    TypeRef::Error
+                }
+            }
+            None => TypeRef::Int(vals.len() as _),
+        };
+
+        if node.size.is_some() && !first.is_copy_type(self.db()) {
+            self.state.diagnostics.inline_array_with_non_copy_values(
+                &format_type(self.db(), first),
+                self.file(),
+                node.values[0].location(),
+            );
+        }
+
+        let ins = TypeEnum::inline_array(self.db_mut(), first, len);
 
         node.type_id = Some(ins.as_type_instance().unwrap().instance_of());
         node.value_type = first;
@@ -2643,11 +2676,10 @@ impl<'a> CheckMethodBody<'a> {
                     return TypeRef::Error;
                 }
                 _ => {
-                    if let Some(Symbol::TypeParameter(id)) = rec_id
-                        .named_type(self.db_mut(), &node.name)
-                        .or_else(|| {
-                            self.method.named_type(self.db_mut(), &node.name)
-                        })
+                    if let Some(Symbol::TypeParameter(id)) =
+                        rec_id.named_type(self.db_mut(), &node.name).or_else(
+                            || self.method.named_type(self.db(), &node.name),
+                        )
                         && id.is_int(self.db())
                     {
                         node.resolved_type = TypeRef::int();

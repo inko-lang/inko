@@ -290,6 +290,42 @@ impl Diagnostics {
         );
     }
 
+    pub(crate) fn inline_array_with_non_copy_values(
+        &mut self,
+        name: &str,
+        file: PathBuf,
+        location: Location,
+    ) {
+        self.error(
+            DiagnosticId::InvalidType,
+            format!(
+                "'{}' must be a 'copy' or 'extern' type as it will be copied \
+                for each element in the array",
+                name
+            ),
+            file,
+            location,
+        );
+    }
+
+    pub(crate) fn constant_not_compile_time_int(
+        &mut self,
+        name: &str,
+        file: PathBuf,
+        location: Location,
+    ) {
+        self.error(
+            DiagnosticId::InvalidType,
+            format!(
+                "'{}' must be a generic type parameter with a value known at \
+                compile-time",
+                name
+            ),
+            file,
+            location,
+        );
+    }
+
     pub(crate) fn not_allowed_in_extern(
         &mut self,
         name: &str,

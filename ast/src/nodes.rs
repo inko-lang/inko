@@ -111,9 +111,15 @@ impl Node for Array {
 }
 
 #[derive(Debug, PartialEq, Eq)]
+pub enum InlineArraySize {
+    Int(Box<IntLiteral>),
+    Constant(Box<Constant>),
+}
+
+#[derive(Debug, PartialEq, Eq)]
 pub struct InlineArray {
     pub values: Vec<Expression>,
-    pub repeat: Option<IntLiteral>,
+    pub size: Option<InlineArraySize>,
     pub location: Location,
 }
 

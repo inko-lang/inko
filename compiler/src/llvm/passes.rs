@@ -2737,7 +2737,8 @@ impl<'shared, 'module, 'ctx> LowerMethod<'shared, 'module, 'ctx> {
             Instruction::Nop(_) => {}
             Instruction::Borrow(_)
             | Instruction::Drop(_)
-            | Instruction::GetConstantTypeParameter(_) => unreachable!(),
+            | Instruction::GetConstantTypeParameter(_)
+            | Instruction::InitializeInlineArray(_) => unreachable!(),
         }
     }
 

@@ -1,0 +1,5 @@
+fn example {
+  inline [a.B * 10]
+}
+
+# inline_array_with_scoped_constant_size.inko:2:11 error(invalid-symbol): the symbol 'a' is undefined

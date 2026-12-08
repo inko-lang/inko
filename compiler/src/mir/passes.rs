@@ -2006,16 +2006,25 @@ impl<'a> LowerMethod<'a> {
             .map(|v| self.input_expression(v, Some(node.value_type)))
             .collect();
         let ary = self.new_register(node.resolved_type);
-        let idx_reg = self.new_register(TypeRef::int());
         let id = node.type_id.unwrap();
         let loc = InstructionLocation::new(node.location);
 
         self.current_block_mut().allocate(ary, id, loc);
 
-        for (idx, reg) in regs.into_iter().enumerate() {
-            self.current_block_mut().i64_literal(idx_reg, idx as _, loc);
+        if node.size.is_some() {
+            // The exact size isn't known until after specialization, so we need
+            // to generate an intermediate/temporary node and replace it during
+            // specialization.
             self.current_block_mut()
-                .set_array_index(ary, id, idx_reg, reg, loc);
+                .initialize_inline_array(ary, id, regs[0], loc);
+        } else {
+            let idx_reg = self.new_register(TypeRef::int());
+
+            for (idx, reg) in regs.into_iter().enumerate() {
+                self.current_block_mut().i64_literal(idx_reg, idx as _, loc);
+                self.current_block_mut()
+                    .set_array_index(ary, id, idx_reg, reg, loc);
+            }
         }
 
         ary

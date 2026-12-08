@@ -26,9 +26,18 @@ fn example6(value: InlineArray[Int, 2]) {
   }
 }
 
+fn example7[T](value: T) {
+  inline [2 * value]
+}
+
+fn example8[T: copy](value: T) {
+  inline [2 * value]
+}
+
 # inline_arrays.inko:2:7 error(invalid-type): this pattern expects a value of type 'InlineArray[Int, 4]', but the value's type is 'InlineArray[Int, 3]'
 # inline_arrays.inko:6:3 error(invalid-type): expected a value of type 'InlineArray[Int, 4]', found 'InlineArray[Int, 3]'
 # inline_arrays.inko:10:32 error(invalid-type): inline arrays must contain at least a single value
 # inline_arrays.inko:14:22 error(invalid-type): expected a value of type 'ref InlineArray[T, 2]', found 'ref InlineArray[Int, 1]'
 # inline_arrays.inko:18:16 error(invalid-type): expected a value of type 'Int', found 'String'
 # inline_arrays.inko:24:10 error(invalid-type): this pattern requires an 'InlineArray' with 3 values, but the 'InlineArray' matched against always has 2 values
+# inline_arrays.inko:30:15 error(invalid-type): 'T' must be a 'copy' or 'extern' type as it will be copied for each element in the array

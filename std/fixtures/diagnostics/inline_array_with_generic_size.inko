@@ -1,0 +1,15 @@
+let SIZE = 4
+
+fn example1[N: Int](array: InlineArray[Int, N]) {
+  array.size
+}
+
+fn example2[N: Int] {
+  inline [N * 1]
+}
+
+fn example3 {
+  inline [SIZE * 1]
+}
+
+# inline_array_with_generic_size.inko:12:11 error(invalid-type): 'SIZE' must be a generic type parameter with a value known at compile-time

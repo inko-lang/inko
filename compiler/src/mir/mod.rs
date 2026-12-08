@@ -178,6 +178,18 @@ impl Graph {
         source_block.successors.push(target);
     }
 
+    pub(crate) fn reconnect_edges(
+        &mut self,
+        before: BlockId,
+        from: BlockId,
+        to: Vec<BlockId>,
+    ) {
+        for id in to {
+            self.remove_predecessor(id, before);
+            self.add_edge(from, id);
+        }
+    }
+
     pub(crate) fn is_connected(&self, block: BlockId) -> bool {
         block == self.start_id || !self.blocks[block.0].predecessors.is_empty()
     }
@@ -902,6 +914,18 @@ impl Block {
         })));
     }
 
+    pub(crate) fn initialize_inline_array(
+        &mut self,
+        array: RegisterId,
+        type_id: types::TypeId,
+        value: RegisterId,
+        location: InstructionLocation,
+    ) {
+        self.instructions.push(Instruction::InitializeInlineArray(Box::new(
+            InitializeInlineArray { array, type_id, value, location },
+        )));
+    }
+
     pub(crate) fn get_constant(
         &mut self,
         register: RegisterId,
@@ -946,17 +970,16 @@ impl Block {
         })));
     }
 
-    fn split_when<R, W: Fn(&Instruction) -> bool, T: Fn(Instruction) -> R>(
+    fn split_if<F: Fn(&Instruction) -> bool>(
         &mut self,
-        when: W,
-        then: T,
-    ) -> Option<(R, Vec<Instruction>)> {
+        when: F,
+    ) -> Option<(Instruction, Vec<Instruction>)> {
         if let Some(idx) = self.instructions.iter().position(when) {
-            let ins = then(self.instructions.remove(idx));
+            let ins = self.instructions.remove(idx);
             let rest = self.instructions.split_off(idx);
 
-            // This ensures we don't keep redundant memory around if
-            // the number of instructions was very large.
+            // This ensures we don't keep redundant memory around if the number
+            // of instructions is very large.
             self.instructions.shrink_to_fit();
             Some((ins, rest))
         } else {
@@ -1469,6 +1492,14 @@ pub(crate) struct SizeOf {
     pub(crate) location: InstructionLocation,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct InitializeInlineArray {
+    pub(crate) array: RegisterId,
+    pub(crate) value: RegisterId,
+    pub(crate) type_id: types::TypeId,
+    pub(crate) location: InstructionLocation,
+}
+
 /// A MIR instruction.
 ///
 /// When adding a new instruction that acts as an exit for a basic block, make
@@ -1519,6 +1550,7 @@ pub(crate) enum Instruction {
     MethodPointer(Box<MethodPointer>),
     SizeOf(Box<SizeOf>),
     Nop(InstructionLocation),
+    InitializeInlineArray(Box<InitializeInlineArray>),
 }
 
 impl Instruction {
@@ -1579,6 +1611,7 @@ impl Instruction {
             Instruction::SizeOf(v) => v.location,
             Instruction::SetArrayIndex(v) => v.location,
             Instruction::GetArrayIndex(v) => v.location,
+            Instruction::InitializeInlineArray(v) => v.location,
             Instruction::Nop(v) => *v,
         }
     }
@@ -1661,6 +1694,9 @@ impl Instruction {
             Instruction::Spawn(v) => {
                 format!("r{} = spawn {}", v.register.0, names.types[&v.type_id])
             }
+            Instruction::InitializeInlineArray(v) => {
+                format!("r{} = inline [_ * r{}]", v.array.0, v.value.0,)
+            }
             Instruction::CallStatic(v) => {
                 format!(
                     "r{} = call_static {}({})",
@@ -1737,7 +1773,7 @@ impl Instruction {
                 )
             }
             Instruction::SetArrayIndex(v) => {
-                format!("r{}[{}] = r{}", v.receiver.0, v.index.0, v.value.0)
+                format!("r{}[r{}] = r{}", v.receiver.0, v.index.0, v.value.0)
             }
             Instruction::GetArrayIndex(v) => {
                 format!("r{} = r{}[{}]", v.register.0, v.receiver.0, v.index.0)
@@ -2036,7 +2072,26 @@ impl Method {
                     Instruction::FieldPointer(i) => {
                         uses[i.receiver.0] += 1;
                     }
-                    _ => {}
+                    // We use explicit patterns here so that if new instructions
+                    // are added, this match becomes non-exhaustive as a
+                    // reminder to determine how it should handle the new
+                    // instructions.
+                    Instruction::Float(_)
+                    | Instruction::Goto(_)
+                    | Instruction::Int(_)
+                    | Instruction::Nil(_)
+                    | Instruction::String(_)
+                    | Instruction::Bool(_)
+                    | Instruction::Allocate(_)
+                    | Instruction::Spawn(_)
+                    | Instruction::GetConstant(_)
+                    | Instruction::GetConstantTypeParameter(_)
+                    | Instruction::Preempt(_)
+                    | Instruction::Finish(_)
+                    | Instruction::MethodPointer(_)
+                    | Instruction::SizeOf(_)
+                    | Instruction::Nop(_)
+                    | Instruction::InitializeInlineArray(_) => {}
                 }
             }
         }
