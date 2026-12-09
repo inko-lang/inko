@@ -86,7 +86,10 @@ pub(crate) fn run(args: &[String]) -> Result<i32, Error> {
 
         let version = match candidates.pop() {
             Some(version) if version != dep.version => version,
-            _ => continue,
+            _ => {
+                status.reset();
+                continue;
+            }
         };
 
         let tag = repo.tag(&version.tag_name()).unwrap();
