@@ -2,6 +2,9 @@
 
 set -e
 
+# The server to deploy to.
+SERVER="web.srv.yorickpeterse.com"
+
 # The version to build for.
 VERSION="${1}"
 
