@@ -55,16 +55,7 @@ archive: prepare
 
 # Build and upload a cross-compilation runtime.
 runtime target:
-    mkdir -p "{{ RUNTIMES }}/{{ target }}"
-    cargo build -p rt --release
-    cp target/release/libinko.a "{{ RUNTIMES }}/{{ target }}"
-    tar --directory "{{ RUNTIMES }}" \
-        --create \
-        --gzip \
-        --file "{{ RUNTIMES }}/{{ target }}.tar.gz" \
-        "{{ target }}"
-    rm -rf "{{ RUNTIMES }}/{{ target }}"
-    scripts/scp.sh -r "{{ RUNTIMES }}" "{{ SERVER }}:{{ RUNTIMES_TARGET }}"
+    scripts/runtimes.sh "{{ VERSION }}" "{{ target }}"
 
 # Create and upload the source archive
 source: archive

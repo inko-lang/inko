@@ -1,0 +1,5 @@
+create tmp/libunwind.a
+addlib /usr/lib/libunwind.a
+addlib /usr/lib/liblzma.a
+save
+end
