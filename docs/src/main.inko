@@ -1,9 +1,39 @@
 import docs.config (Config)
 import docs.layouts
+import std.env
+import std.net.http.server (Directory, Handle, Request, Response, Server)
+import std.stdio (Stdout)
 import wobsite (Site)
+
+type inline Handler {
+  let @directory: Directory
+}
+
+impl Handle for Handler {
+  fn pub mut handle(request: mut Request) -> Response {
+    @directory.handle(request, request.path.to_slice)
+  }
+}
 
 type async Main {
   fn async main {
+    match env.arguments.get(0) {
+      case Ok('watch') -> watch
+      case _ -> build
+    }
+  }
+
+  fn watch {
+    let dir = env.working_directory.or_panic / 'public'
+    let srv = Server.new(fn move { recover Handler(Directory.new(dir.clone)) })
+
+    srv.before_start(fn (addr, _not) {
+      Stdout.new.print('listening on ${addr}')
+    })
+    srv.start(8_000).or_panic
+  }
+
+  fn build {
     Site.build(fn (site) {
       # Each page needs this data, so we panic if we can't parse it as we can't
       # build the site without it.
