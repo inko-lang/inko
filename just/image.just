@@ -28,8 +28,12 @@ push tag:
 
 # Tag an image as the latest image.
 latest tag:
-    buildah pull "{{ fqn(tag) }}"
-    buildah tag "{{ fqn(tag) }}" "{{ fqn('latest') }}"
+    buildah manifest create \
+        --all "{{ fqn('manifest') }}" \
+        "{{ fqn(f'{{ tag }}-amd64') }}" \
+        "{{ fqn(f'{{ tag }}-arm64') }}"
+    buildah manifest push "{{ fqn('manifest') }}" "docker://{{ fqn('latest') }}"
+    buildah manifest rm "{{ fqn('manifest') }}"
 
 # Create and push a manifest of multi-arch tags
 manifest tag:
