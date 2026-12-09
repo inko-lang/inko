@@ -8,7 +8,7 @@ SRC="${1}"
 DEST="${2}"
 REF="${3}"
 DIR="docs.${REF}"
-TAR="${DIR}.tar.gz"
+TAR="${DIR}.tar"
 KEY="~/.ssh/id_ed25519"
 HOSTS="scripts/known_hosts"
 
@@ -20,7 +20,7 @@ then
 fi
 
 echo 'Creating archive...'
-tar --directory "${SRC}" --create --gzip --file "${TAR}" .
+tar --directory "${SRC}" --create --file "${TAR}" .
 
 echo 'Uploading archive...'
 scp -o "UserKnownHostsFile=${HOSTS}" \
