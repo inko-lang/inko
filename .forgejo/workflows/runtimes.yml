@@ -2,6 +2,7 @@
 name: Build cross-compilation runtimes
 on:
   workflow_call:
+  workflow_dispatch:
 
 jobs:
   linux:
