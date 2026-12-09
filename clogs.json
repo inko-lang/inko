@@ -1,5 +1,5 @@
 {
-  "url": "https://github.com/inko-lang/inko/commit/%s",
+  "url": "https://codeberg.org/inko-lang/inko/commit/%s",
   "changelog": "CHANGELOG.md",
   "categories": {
     "added": "Added",
