@@ -62,7 +62,7 @@ type Menu {
 
       for val in val.into_iter {
         let String(rel) = val else throw 'each array value must be a string'
-        let path = source.join(rel)
+        let path = source / rel
         let front = try parse_front_matter(path)
         let url = file_url(source, path)
 

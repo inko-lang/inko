@@ -2,7 +2,7 @@ import wobsite (Page)
 
 fn link_from(page: ref Page, to: String) -> String {
   if page.url == '/' {
-    to.strip_prefix('/').or(to)
+    to.strip_prefix('/').or(to.to_slice).to_string
   } else {
     let mut steps = page.url.split('/').select(fn (v) { !v.equals?('') }).count
     let to_abs = to.starts_with?('/')
