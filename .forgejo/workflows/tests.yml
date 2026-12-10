@@ -60,7 +60,7 @@ jobs:
             runner: netcup-linux-amd64
           - image: alpine
             name: amd64-linux-musl
-            runner: netcup-linux-amd64
+            runner: home-linux-amd64
           - image: fedora
             name: arm64-linux-gnu
             runner: home-linux-arm64
@@ -96,7 +96,7 @@ jobs:
             runner: netcup-linux-amd64
           - image: alpine
             name: amd64-linux-musl
-            runner: netcup-linux-amd64
+            runner: home-linux-amd64
           - image: fedora
             name: arm64-linux-gnu
             runner: home-linux-arm64
