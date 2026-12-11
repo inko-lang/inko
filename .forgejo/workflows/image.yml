@@ -63,8 +63,15 @@ jobs:
 
   latest:
     if: ${{ forge.ref_type == 'tag' }}
-    name: ${{ inputs.tag }}:latest
-    runs-on: home-linux-amd64
+    strategy:
+      matrix:
+        target:
+          - suffix: ''
+            runner: netcup-linux-amd64
+          - suffix: '-alpine'
+            runner: home-linux-amd64
+    name: ${{ inputs.tag }}:latest${{ matrix.target.suffix }}
+    runs-on: ${{ matrix.target.runner }}
     needs:
       - manifest
     steps:
@@ -73,4 +80,4 @@ jobs:
       - name: Log in to the registry
         run: just image login ${{ secrets.REGISTRY_TOKEN }}
       - name: Push the latest tag
-        run: just image latest ${{ inputs.tag }}
+        run: just image latest ${{ inputs.tag }} ${{ matrix.target.suffix }}
