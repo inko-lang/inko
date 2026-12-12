@@ -462,7 +462,7 @@ type builtin Array[T] {
   #
   # array.pop # => Option.None
   # ```
-  fn pub mut pop -> Option[T] {
+  fn pub inline mut pop -> Option[T] {
     if @size == 0 { return Option.None }
 
     @size -= 1
