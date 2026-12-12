@@ -1181,7 +1181,7 @@ impl Array if T: Compare {
 }
 
 # An iterator over immutable borrows of values in an `Array`.
-type pub Iter[T] {
+type pub inline Iter[T] {
   let @array: ref Array[T]
   let mut @index: Int
 }
@@ -1197,7 +1197,7 @@ impl IterTrait[ref T] for Iter {
 }
 
 # An iterator over mutable borrows of values in an `Array`.
-type pub IterMut[T: mut] {
+type pub inline IterMut[T: mut] {
   let @array: mut Array[T]
   let mut @index: Int
 }
@@ -1214,7 +1214,7 @@ impl IterTrait[mut T] for IterMut {
 
 # An iterator over immutable borrows of values in an `Array` that yields values
 # in reverse order.
-type pub ReverseIter[T] {
+type pub inline ReverseIter[T] {
   let @array: ref Array[T]
   let mut @index: Int
 }
@@ -1249,7 +1249,7 @@ impl IterTrait[ref T] for SliceIter {
 #
 # When this iterator is dropped, any values not yet moved out of the `Array` are
 # dropped.
-type pub IntoIter[T] {
+type pub inline IntoIter[T] {
   let @array: Array[T]
   let mut @index: Int
 
