@@ -570,10 +570,12 @@ impl<'a> Worker<'a> {
         // We need to scope pass names properly, otherwise we may run into
         // issues similar to https://github.com/llvm/llvm-project/issues/81128)
         //
-        // The mem2reg pass is required due to how we generate LLVM IR, without
-        // it we'll produce terrible results.
+        // For debug builds the mem2reg pass is required due to how we generate
+        // LLVM IR, without it we'll produce terrible results. For release
+        // builds this pass is already included by the `default<...>` pass
+        // group, and including it again produces subpar code.
         let passes = if let Opt::Release = self.shared.state.config.opt {
-            "function(mem2reg),default<O2>"
+            "default<O2>"
         } else {
             "function(mem2reg)"
         };
