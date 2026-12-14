@@ -82,7 +82,7 @@ type builtin InlineArray[T, N: Int] {
   # array.set(0, 100)
   # array # => inline [100, 20]
   # ```
-  fn pub mut set(index: Int, value: T) {
+  fn pub inline mut set(index: Int, value: T) {
     check_bounds(index, size).or_panic
 
     if !copy?[T] { drop_value(read_from(index)) }
