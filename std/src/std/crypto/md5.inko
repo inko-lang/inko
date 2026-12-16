@@ -110,15 +110,14 @@ type pub Md5 {
   }
 
   fn mut compress {
-    for i in 0.until(16) { @words.set(i, @block.read_u32_le(i * 4)) }
+    for i in 0.until(16) { @words.set_unchecked(i, @block.read_u32_le(i * 4)) }
 
     let mut a = @a
     let mut b = @b
     let mut c = @c
     let mut d = @d
-    let mut i = 0
 
-    while i < BLOCK_SIZE {
+    for i in 0.until(BLOCK_SIZE) {
       let mut f = 0
       let mut word = i
 
@@ -139,20 +138,19 @@ type pub Md5 {
       }
 
       f = to_u32(
-        f.wrapping_add(a).wrapping_add(@words.get(word).or_panic).wrapping_add(
-          TABLE.get(i).or_panic,
+        f.wrapping_add(a).wrapping_add(@words.get_unchecked(word)).wrapping_add(
+          TABLE.get_unchecked(i),
         ),
       )
 
       let temp = to_u32(
-        b.wrapping_add(rotate_left_u32(f, SHIFTS.get(i).or_panic)),
+        b.wrapping_add(rotate_left_u32(f, SHIFTS.get_unchecked(i))),
       )
 
       a = d
       d = c
       c = b
       b = temp
-      i += 1
     }
 
     @a = to_u32(a.wrapping_add(@a))

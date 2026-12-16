@@ -123,11 +123,11 @@ type pub Sha256 {
   }
 
   fn mut compress {
-    for i in 0.until(16) { @words.set(i, @block.read_u32_be(i * 4)) }
+    for i in 0.until(16) { @words.set_unchecked(i, @block.read_u32_be(i * 4)) }
 
     for i in 16.until(64) {
-      let w15 = @words.get(i - 15).or_panic
-      let w2 = @words.get(i - 2).or_panic
+      let w15 = @words.get_unchecked(i - 15)
+      let w2 = @words.get_unchecked(i - 2)
       let s0 = to_u32(
         rotate_right_u32(w15, 7)
           ^ rotate_right_u32(w15, 18)
@@ -140,14 +140,13 @@ type pub Sha256 {
           ^ shift_right_u32(w2, 10),
       )
 
-      @words.set(
+      @words.set_unchecked(
         i,
         to_u32(
           @words
-            .get(i - 16)
-            .or_panic
+            .get_unchecked(i - 16)
             .wrapping_add(s0)
-            .wrapping_add(@words.get(i - 7).or_panic)
+            .wrapping_add(@words.get_unchecked(i - 7))
             .wrapping_add(s1),
         ),
       )
@@ -161,9 +160,8 @@ type pub Sha256 {
     let mut f = @f
     let mut g = @g
     let mut h = @h
-    let mut i = 0
 
-    while i < 64 {
+    for i in 0.until(64) {
       let ch = to_u32((e & f) ^ (e.not & g))
       let s1 = to_u32(
         rotate_right_u32(e, 6)
@@ -182,8 +180,8 @@ type pub Sha256 {
         h
           .wrapping_add(s1)
           .wrapping_add(ch)
-          .wrapping_add(SHA256_TABLE.get(i).or_panic)
-          .wrapping_add(@words.get(i).or_panic),
+          .wrapping_add(SHA256_TABLE.get_unchecked(i))
+          .wrapping_add(@words.get_unchecked(i)),
       )
       let temp2 = to_u32(s0.wrapping_add(maj))
 
@@ -195,7 +193,6 @@ type pub Sha256 {
       c = b
       b = a
       a = to_u32(temp1.wrapping_add(temp2))
-      i += 1
     }
 
     @a = to_u32(a.wrapping_add(@a))
@@ -282,21 +279,20 @@ type pub Sha512 {
   }
 
   fn mut compress {
-    for i in 0.until(16) { @words.set(i, @block.read_u64_be(i * 8)) }
+    for i in 0.until(16) { @words.set_unchecked(i, @block.read_u64_be(i * 8)) }
 
     for i in 16.until(80) {
-      let w15 = @words.get(i - 15).or_panic
-      let w2 = @words.get(i - 2).or_panic
+      let w15 = @words.get_unchecked(i - 15)
+      let w2 = @words.get_unchecked(i - 2)
       let s0 = w15.rotate_right(1) ^ w15.rotate_right(8) ^ (w15 >>> 7)
       let s1 = w2.rotate_right(19) ^ w2.rotate_right(61) ^ (w2 >>> 6)
 
-      @words.set(
+      @words.set_unchecked(
         i,
         @words
-          .get(i - 16)
-          .or_panic
+          .get_unchecked(i - 16)
           .wrapping_add(s0)
-          .wrapping_add(@words.get(i - 7).or_panic)
+          .wrapping_add(@words.get_unchecked(i - 7))
           .wrapping_add(s1),
       )
     }
@@ -309,9 +305,8 @@ type pub Sha512 {
     let mut f = @f
     let mut g = @g
     let mut h = @h
-    let mut i = 0
 
-    while i < 80 {
+    for i in 0.until(80) {
       let ch = (e & f) ^ (e.not & g)
       let maj = (a & b) ^ (a & c) ^ (b & c)
       let s0 = a.rotate_right(28) ^ a.rotate_right(34) ^ a.rotate_right(39)
@@ -319,8 +314,8 @@ type pub Sha512 {
       let temp1 = h
         .wrapping_add(s1)
         .wrapping_add(ch)
-        .wrapping_add(SHA512_TABLE.get(i).or_panic)
-        .wrapping_add(@words.get(i).or_panic)
+        .wrapping_add(SHA512_TABLE.get_unchecked(i))
+        .wrapping_add(@words.get_unchecked(i))
 
       let temp2 = s0.wrapping_add(maj)
 
@@ -332,7 +327,6 @@ type pub Sha512 {
       c = b
       b = a
       a = temp1.wrapping_add(temp2)
-      i += 1
     }
 
     @a = a.wrapping_add(@a)

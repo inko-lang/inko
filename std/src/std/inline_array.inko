@@ -84,10 +84,7 @@ type builtin InlineArray[T, N: Int] {
   # ```
   fn pub inline mut set(index: Int, value: T) {
     check_bounds(index, size).or_panic
-
-    if !copy?[T] { drop_value(read_from(index)) }
-
-    write_to(index, value)
+    set_unchecked(index, value)
   }
 
   # Inserts the value at the given index, returning the old value.
@@ -209,6 +206,12 @@ type builtin InlineArray[T, N: Int] {
   # `Array.read_from`.
   fn inline read_from(index: Int) -> T {
     _INKO.array_get(self, index)
+  }
+
+  fn inline mut set_unchecked(index: Int, value: T) {
+    if !copy?[T] { drop_value(read_from(index)) }
+
+    write_to(index, value)
   }
 
   fn inline mut write_to(index: Int, value: T) {

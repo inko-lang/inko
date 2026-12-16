@@ -1,9 +1,11 @@
 # Types for cryptographic hash functions.
-import std.bytes (Bytes, IntoByteArray)
-import std.cmp (Equal)
+import std.alloc
+import std.bytes (Bytes, IntoByteArray, Slice)
+import std.cmp (Equal, min)
 import std.endian.big
 import std.endian.little
 import std.fmt (Format, Formatter)
+import std.ptr
 import std.string (ToString)
 
 # The digits to use when converting a digest to a hexadecimal string.
@@ -22,35 +24,37 @@ type pub Block {
   }
 
   # Reads an unsigned 32-bits little-endian integer from the given index.
-  fn pub read_u32_le(at: Int) -> Int {
+  fn pub inline read_u32_le(at: Int) -> Int {
     little.read_u32(@bytes, at)
   }
 
   # Reads an unsigned 32-bits big-endian integer from the given index.
-  fn pub read_u32_be(at: Int) -> Int {
+  fn pub inline read_u32_be(at: Int) -> Int {
     big.read_u32(@bytes, at)
   }
 
   # Reads a unsigned 64-bits big-endian integer from the given index.
-  fn pub read_u64_be(at: Int) -> Int {
+  fn pub inline read_u64_be(at: Int) -> Int {
     big.read_u64(@bytes, at)
   }
 
   # Writes `bytes` into the block, calling `transform` if hashing is necessary.
   fn pub mut write_bytes[B: Bytes](bytes: ref B, transform: fn) {
-    let mut size = bytes.size
-    let mut index = 0
+    let mut idx = 0
 
-    while size > 0 {
-      @bytes.set(@index := @index + 1, bytes.get(index).or_panic)
+    while idx < bytes.size {
+      let len = min(@bytes.size - @index, bytes.size - idx)
+      let val = Slice.new(bytes, idx, idx + len)
+
+      alloc.copy(val.pointer, to: ptr.add(@bytes.pointer, @index), size: len)
+      @index += len
 
       if @index == @bytes.size {
         transform.call
         @index = 0
       }
 
-      index += 1
-      size -= 1
+      idx += len
     }
   }
 
@@ -78,17 +82,17 @@ type pub Block {
   }
 
   # Writes a 64-bits little-endian message size into the block.
-  fn pub mut write_size_le(size: Int, at: Int) {
+  fn pub inline mut write_size_le(size: Int, at: Int) {
     little.write_u64(size, into: @bytes, at: at)
   }
 
   # Writes a 64-bits big-endian message size into the block.
-  fn pub mut write_size_be(size: Int, at: Int) {
+  fn pub inline mut write_size_be(size: Int, at: Int) {
     big.write_u64(size, into: @bytes, at: at)
   }
 
   # Returns the current index to write data to.
-  fn pub block_index -> Int {
+  fn pub inline block_index -> Int {
     @index
   }
 
@@ -97,7 +101,7 @@ type pub Block {
   # # Panics
   #
   # This method panics if the index is out of bounds.
-  fn pub get(index: Int) -> Int {
+  fn pub inline get(index: Int) -> Int {
     @bytes.get(index).or_panic
   }
 
@@ -106,7 +110,7 @@ type pub Block {
   # # Panics
   #
   # This method panics if the index is out of bounds.
-  fn pub mut set(index: Int, value: Int) {
+  fn pub inline mut set(index: Int, value: Int) {
     @bytes.set(index, value)
   }
 }
