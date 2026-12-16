@@ -44,7 +44,7 @@ import std.net.tls
 import std.rand (Random)
 import std.set (Set)
 import std.string (ToString)
-import std.time (Duration, ToInstant)
+import std.time (Duration, Instant, ToInstant)
 import std.uri (Error as UriError, Host, Scheme, Uri, Values)
 
 # The default user agent string to use.
@@ -572,12 +572,37 @@ type Pool {
 #
 # # Timeouts
 #
-# A `Client` uses a timeout when connecting to a server and when sending
-# requests and parsing their responses. These timeouts are controlled by the
-# following fields:
+# Network operations performed by a `Client` are subject to a deadline. By
+# default a deadline is created from the default timeout, which is 5 seconds.
+# A custom default timeout is specified by setting the field
+# `Client.default_timeout` to a different value, for example:
 #
-# - `Client.connect_timeout`
-# - `Client.request_timeout`
+# ```inko
+# import std.net.http.client (Client)
+# import std.time (Duration)
+#
+# let client = Client.new
+#
+# client.default_timeout = Duration.from_secs(10)
+# ```
+#
+# A custom deadline (instead of the one derived from the default timeout) is
+# specified using `Client.timeout_after=` and reset using
+# `Client.reset_deadline`:
+#
+# ```inko
+# import std.net.http.client (Client)
+# import std.time (Duration, Instant)
+#
+# let client = Client.new
+#
+# client.timeout_after = Instant.new + Duration.from_secs(5)
+# ```
+#
+# Using a custom deadline is useful when a client's operations must be limited
+# by some existing deadline. If instead you _just_ want to limit the time spent
+# performing IO to some value in isolation, it's best (and easier) to change
+# `Client.default_timeout` instead of using the deadline API.
 #
 # # TCP keepalive
 #
@@ -692,15 +717,14 @@ type pub Client {
   # The value to use for the User-Agent header.
   let pub mut @user_agent: String
 
-  # The timeout to apply when connecting to a server.
+  # A timeout to convert to a deadline (relative to the current time) when no
+  # custom deadline is configured.
   #
   # This defaults to 5 seconds.
-  let pub mut @connect_timeout: Duration
+  let pub mut @default_timeout: Duration
 
-  # The timeout to apply when sending a request and parsing its response.
-  #
-  # This defaults to 15 seconds.
-  let pub mut @request_timeout: Duration
+  # The deadline after which network operations time out.
+  let mut @deadline: Option[Instant]
 
   # The time after which an idle connection should start sending TCP keepalive
   # messages.
@@ -751,8 +775,8 @@ type pub Client {
       connections: Pool.new,
       user_agent: USER_AGENT,
       limits: Limits.new,
-      connect_timeout: Duration.from_secs(5),
-      request_timeout: Duration.from_secs(15),
+      default_timeout: Duration.from_secs(5),
+      deadline: Option.None,
       tcp_keepalive_time: Duration.from_secs(15),
       tcp_keepalive_interval: Duration.from_secs(15),
       max_redirects: 5,
@@ -890,7 +914,15 @@ type pub Client {
     request(Method.Head, uri)
   }
 
+  fn timeout_after -> Instant {
+    match @deadline {
+      case Some(v) -> v
+      case _ -> @default_timeout.to_instant
+    }
+  }
+
   fn mut connect(uri: ref Uri) -> Result[(ActiveConnection, Bool), Error] {
+    let deadline = timeout_after
     let scheme = match uri.scheme {
       case Some(Http) -> Scheme.Http
       case Some(Https) -> Scheme.Https
@@ -919,27 +951,29 @@ type pub Client {
       case _ -> {
         # To work around https://github.com/inko-lang/inko/issues/885 we have to
         # first assign the tuple here.
-        let con = try connect_new(scope)
+        let con = try connect_new(scope, deadline)
 
         (con, false)
       }
     }
 
-    con_ex.0.timeout_after = @request_timeout
+    con_ex.0.timeout_after = deadline
     Result.Ok(con_ex)
   }
 
-  fn mut connect_new(scope: Scope) -> Result[ActiveConnection, Error] {
+  fn mut connect_new(
+    scope: Scope,
+    deadline: Instant,
+  ) -> Result[ActiveConnection, Error] {
     let secure = match scope.scheme {
-      case Unix -> return connect_unix(scope)
+      case Unix -> return connect_unix(scope, deadline)
       case Https or Wss -> true
       case _ -> false
     }
 
-    let timeout = @connect_timeout.to_instant
     let ips = match scope.host {
       case Named(v) -> {
-        @dns.timeout_after = timeout
+        @dns.timeout_after = deadline
 
         let res = @dns.resolve(v).map_error(fn (e) { Error.LookupFailed(e) })
 
@@ -952,7 +986,7 @@ type pub Client {
       case _ -> panic('unreachable')
     }
 
-    let sock = match TcpClient.with_timeout(ips, scope.port, timeout) {
+    let sock = match TcpClient.with_timeout(ips, scope.port, deadline) {
       case Ok(v) if secure -> {
         let conf = try tls_config
 
@@ -978,13 +1012,15 @@ type pub Client {
     Result.Ok(@connections.add(scope, sock))
   }
 
-  fn mut connect_unix(scope: Scope) -> Result[ActiveConnection, Error] {
+  fn mut connect_unix(
+    scope: Scope,
+    deadline: Instant,
+  ) -> Result[ActiveConnection, Error] {
     let path = match scope.host {
       case Named(v) -> v.to_path
       case _ -> throw Error.InvalidHost
     }
-    let timeout = @connect_timeout.to_instant
-    let sock = match UnixClient.with_timeout(path, timeout) {
+    let sock = match UnixClient.with_timeout(path, deadline) {
       case Ok(v) -> Socket.unix(v)
       case Error(e) -> throw Error.ConnectionFailed(e)
     }
@@ -1003,6 +1039,16 @@ type pub Client {
 
     @tls = Option.Some(v)
     Result.Ok(ret)
+  }
+}
+
+impl Deadline for Client {
+  fn pub mut timeout_after=[T: ToInstant](deadline: ref T) {
+    @deadline = Option.Some(deadline.to_instant)
+  }
+
+  fn pub mut reset_deadline {
+    @deadline = Option.None
   }
 }
 

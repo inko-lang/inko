@@ -592,6 +592,6 @@ For more information, refer to the documentation of the following:
   [](std.net.http.Header) type
 - [](std.net.http.cookie): handling of cookies for both clients and servers
 - The various fields of the [](std.net.http.client.Client) type, used to
-  configure the client such as the connection timeout
+  configure the client such as the IO deadline
 - [](std.net.multipart): parsing and generating of `multipart/form-data` streams
   (used by [](method://std.net.http.client.Request.multipart_form))

@@ -822,11 +822,27 @@ fn pub tests(t: mut Tests) {
     let client = Client.new
 
     t.equal(client.user_agent, 'inko/${VERSION} (https://inko-lang.org)')
-    t.equal(client.connect_timeout, Duration.from_secs(5))
-    t.equal(client.request_timeout, Duration.from_secs(15))
+    t.equal(client.default_timeout, Duration.from_secs(5))
+    t.equal(client.deadline, Option.None)
     t.equal(client.tcp_keepalive_time, Duration.from_secs(15))
     t.equal(client.tcp_keepalive_interval, Duration.from_secs(15))
     t.equal(client.connections.limit, 5)
+  })
+
+  t.test('Client.timeout_after', fn (t) {
+    let client = Client.new
+    let time = Duration.from_secs(2).to_instant
+
+    client.timeout_after = time
+    t.equal(client.deadline, Option.Some(time))
+  })
+
+  t.test('Client.reset_deadline', fn (t) {
+    let client = Client.new
+
+    client.timeout_after = Duration.from_secs(2)
+    client.reset_deadline
+    t.equal(client.deadline, Option.None)
   })
 
   t.test('Client.connections_per_host=', fn (t) {
@@ -1059,7 +1075,7 @@ fn pub tests(t: mut Tests) {
     for (uri, exp) in tests {
       let client = Client.new
 
-      client.connect_timeout = Duration.from_millis(20)
+      client.timeout_after = Duration.from_millis(20)
       t.equal(client.connect(uri).error, exp)
     }
 
@@ -1070,7 +1086,7 @@ fn pub tests(t: mut Tests) {
     let client = Client.new
     let uri = uri(http, named('inko_test_invalid.invalid'), port(1234))
 
-    client.connect_timeout = Duration.from_millis(20)
+    client.timeout_after = Duration.from_millis(20)
     t.true(
       match client.connect(uri) {
         case Error(LookupFailed(_)) -> true
