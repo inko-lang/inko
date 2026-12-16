@@ -18,7 +18,7 @@ jobs:
           - arch: amd64
             image: fedora
             suffix: ''
-            runner: netcup-linux-amd64
+            runner: home-linux-amd64
           - arch: amd64
             image: alpine
             suffix: '-alpine'
@@ -67,7 +67,7 @@ jobs:
       matrix:
         target:
           - suffix: ''
-            runner: netcup-linux-amd64
+            runner: home-linux-amd64
           - suffix: '-alpine'
             runner: home-linux-amd64
     name: ${{ inputs.tag }}:latest${{ matrix.target.suffix }}
