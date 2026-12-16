@@ -31,6 +31,15 @@ let mut number = 42
 number = 50 # This is now OK
 ```
 
+::: note
+Unlike in say Rust, the use of `let mut` instead of `let` _doesn't_ affect the
+mutability of the _value_ assigned to the variable; instead all it does is allow
+you to assign the _variable_ a _new_ value.
+
+The ability to _mutate_ a _value_ is always dictated by the type of reference
+you have (e.g. a `mut User` allows mutations but `ref User` doesn't).
+:::
+
 The type of a variable is inferred according to the value assigned to it. A
 custom type can be specified as follows:
 
