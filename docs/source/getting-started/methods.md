@@ -198,11 +198,19 @@ type Person {
     @name = name
   }
 }
+
+type async Main {
+  fn async main {
+    let alice = Person('Alice')
+
+    alice.change_name('Bob') # This isn't allowed
+  }
+}
 ```
 
-This definition of `change_name` is invalid, as field assignments are mutations,
-and `change_name` is immutable. To allow mutations, use the `mut` keyword like
-so:
+This definition of `change_name` is invalid for this example, as field
+assignments are mutations, and `change_name` is immutable. To allow mutations,
+use the `mut` keyword when defining the method like so:
 
 ```inko
 type Person {
@@ -212,7 +220,21 @@ type Person {
     @name = name
   }
 }
+
+type async Main {
+  fn async main {
+    let alice = Person('Alice')
+
+    alice.change_name('Bob') # This is now allowed
+  }
+}
 ```
+
+::: note
+As mentioned in "[](memory-management)", owned references allow for mutations
+even if the variable or field storing the reference is not defined using `mut`,
+hence we don't need to use `let mut alice = ...` here.
+:::
 
 Module and static methods don't support the `mut` keyword. Closures don't need
 it, as the ability to mutate captured variables depends on their reference types

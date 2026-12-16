@@ -85,6 +85,12 @@ When the owned reference is no longer in use, the type's destructor is run (if
 it defines any) and its memory is released. This process is known as "dropping"
 a value.
 
+Owned references allow mutations, even when assigned to a variable or field that
+doesn't use the `mut` keyword (and thus can't be assigned a new value). If
+you're coming from Rust this may be a little confusing, but we believe it's more
+consistent as the mutability is dictated by the value/reference and not whatever
+it's assigned to or stored in.
+
 ## Borrowing
 
 If we only had owned references, writing meaningful programs in Inko would be
