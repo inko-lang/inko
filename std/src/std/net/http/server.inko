@@ -418,6 +418,19 @@ import std.sys.net (SEND_FILE_SIZE)
 import std.time (DateTime, Duration, ToInstant)
 import std.uri (Host, Path as UriPath, Uri, Values)
 
+# The buffer size (in bytes) to use when parsing HTTP requests.
+#
+# An HTTP server may need to handle many concurrent connections, such that the
+# default buffer size of a `BufferedReader` (8 KiB) may be too large.
+#
+# We use 512 bytes here because each connection has two buffers: one for
+# performing buffered IO reads from the socket, and one for storing intermediate
+# data when parsing requests, resulting in a total buffer size of 1 KiB per
+# connection.
+let BUFFER_SIZE = 512
+
+# The maximum amount of header values to process when for example parsing
+# `Accept-encoding` header values.
 let MAX_HEADER_VALUES = 16
 
 fn copy_file_range[W: mut + Write[IoError]](
@@ -1663,19 +1676,19 @@ type pub inline Socket {
   let pub @buffer: ByteArray
 
   fn static new(reader: BufferedReader[SocketKind, IoError]) -> Self {
-    Self(reader: reader, buffer: ByteArray.with_capacity(1024))
+    Self(reader: reader, buffer: ByteArray.with_capacity(BUFFER_SIZE))
   }
 
   fn static plain(socket: TcpClient) -> Self {
-    new(BufferedReader.new(SocketKind.Plain(socket)))
+    new(BufferedReader.with_capacity(SocketKind.Plain(socket), BUFFER_SIZE))
   }
 
   fn static secure(socket: tls.Server[TcpClient]) -> Self {
-    new(BufferedReader.new(SocketKind.Secure(socket)))
+    new(BufferedReader.with_capacity(SocketKind.Secure(socket), BUFFER_SIZE))
   }
 
   fn static unix(socket: UnixClient) -> Self {
-    new(BufferedReader.new(SocketKind.Unix(socket)))
+    new(BufferedReader.with_capacity(SocketKind.Unix(socket), BUFFER_SIZE))
   }
 
   fn server_name_equals_host?(host: String) -> Bool {
