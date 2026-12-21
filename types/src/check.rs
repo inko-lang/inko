@@ -1169,7 +1169,6 @@ impl<'a> TypeChecker<'a> {
         let imp = if let Some(found) =
             left.instance_of.trait_implementation(self.db, right.instance_of)
         {
-            // TODO: remove clone?
             found.clone()
         } else {
             return false;
