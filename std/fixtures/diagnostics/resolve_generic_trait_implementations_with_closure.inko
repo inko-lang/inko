@@ -1,0 +1,13 @@
+trait TRAIT[ITER_VAL] {}
+
+type SLICE[SLICE_VAL] {}
+
+type SPLIT[SPLIT_VAL] {}
+
+impl TRAIT[fn (SPLIT_VAL)] for SPLIT {}
+
+fn method[ARG_VAL, ARG: TRAIT[ARG_VAL]](iter: ARG) {}
+
+fn example1 {
+  method(SPLIT[String])
+}

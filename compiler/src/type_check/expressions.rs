@@ -421,7 +421,7 @@ impl MethodCall {
     fn check_type_bounds(&mut self, state: &mut State, location: Location) {
         let args = self.type_arguments.clone();
         let mut scope = Environment::new(args.clone(), args);
-        let mut checker = TypeChecker::new(&state.db);
+        let mut checker = TypeChecker::new(&mut state.db);
 
         if !checker.check_bounds(&self.bounds, &mut scope) {
             state.diagnostics.error(
@@ -530,7 +530,7 @@ impl MethodCall {
             rec,
         );
 
-        if !TypeChecker::new(&state.db)
+        if !TypeChecker::new(&mut state.db)
             .check_argument(given, expected, &mut env)
         {
             let rhs =
@@ -1184,7 +1184,7 @@ impl<'a> CheckConstant<'a> {
             let &first = types.first().unwrap();
 
             for (&typ, node) in types[1..].iter().zip(node.values[1..].iter()) {
-                if !TypeChecker::check(self.db(), typ, first) {
+                if !TypeChecker::check(self.db_mut(), typ, first) {
                     self.state.diagnostics.type_error(
                         format_type(self.db(), typ),
                         format_type(self.db(), first),
@@ -1399,7 +1399,9 @@ impl<'a> CheckMethodBody<'a> {
             return;
         }
 
-        if !TypeChecker::check_return(self.db(), typ, returns, self.self_type) {
+        let stype = self.self_type;
+
+        if !TypeChecker::check_return(self.db_mut(), typ, returns, stype) {
             let loc =
                 nodes.last().map(|n| n.location()).unwrap_or(fallback_location);
 
@@ -1589,7 +1591,7 @@ impl<'a> CheckMethodBody<'a> {
 
         if vals.len() > 1 {
             for (&t, n) in vals[1..].iter().zip(&node.values[1..]) {
-                if !TypeChecker::check(self.db(), t, first) {
+                if !TypeChecker::check(self.db_mut(), t, first) {
                     self.state.diagnostics.type_error(
                         format_type(self.db(), t),
                         format_type(self.db(), first),
@@ -1793,7 +1795,7 @@ impl<'a> CheckMethodBody<'a> {
         let var_type = if let Some(tnode) = node.value_type.as_mut() {
             let exp_type = self.type_signature(tnode, false);
 
-            if !TypeChecker::check(self.db(), value_type, exp_type) {
+            if !TypeChecker::check(self.db_mut(), value_type, exp_type) {
                 self.state.diagnostics.pattern_type_error(
                     format_type(self.db(), value_type),
                     format_type(self.db(), exp_type),
@@ -1824,7 +1826,7 @@ impl<'a> CheckMethodBody<'a> {
         if let Some(existing) = pattern.variable_scope.variable(&name) {
             let ex_type = existing.value_type(self.db());
 
-            if !TypeChecker::check(self.db(), var_type, ex_type) {
+            if !TypeChecker::check(self.db_mut(), var_type, ex_type) {
                 self.state.diagnostics.error(
                     DiagnosticId::InvalidType,
                     format!(
@@ -1956,7 +1958,7 @@ impl<'a> CheckMethodBody<'a> {
             }
         };
 
-        if !TypeChecker::check(self.db(), value_type, exp_type) {
+        if !TypeChecker::check(self.db_mut(), value_type, exp_type) {
             self.state.diagnostics.pattern_type_error(
                 format_type(self.db(), value_type),
                 format_type(self.db(), exp_type),
@@ -2203,7 +2205,7 @@ impl<'a> CheckMethodBody<'a> {
     ) {
         let typ = TypeRef::string();
 
-        if TypeChecker::check(self.db(), input_type, typ) {
+        if TypeChecker::check(self.db_mut(), input_type, typ) {
             return;
         }
 
@@ -2247,7 +2249,7 @@ impl<'a> CheckMethodBody<'a> {
             input_type.as_owned(self.db())
         };
 
-        if !TypeChecker::check(self.db(), compare, pattern_type) {
+        if !TypeChecker::check(self.db_mut(), compare, pattern_type) {
             self.expression_pattern_error(pattern_type, input_type, location);
         }
     }
@@ -2495,7 +2497,7 @@ impl<'a> CheckMethodBody<'a> {
         let val_type = self.expression(value_node, scope);
         let var_type = var.value_type(self.db());
 
-        if !TypeChecker::check(self.db(), val_type, var_type) {
+        if !TypeChecker::check(self.db_mut(), val_type, var_type) {
             self.state.diagnostics.type_error(
                 format_type(self.db(), val_type),
                 format_type(self.db(), var_type),
@@ -3006,7 +3008,7 @@ impl<'a> CheckMethodBody<'a> {
             return None;
         }
 
-        if !TypeChecker::check(self.db(), val_type, var_type) {
+        if !TypeChecker::check(self.db_mut(), val_type, var_type) {
             self.state.diagnostics.type_error(
                 format_type(self.db(), val_type),
                 format_type(self.db(), var_type),
@@ -3160,13 +3162,10 @@ impl<'a> CheckMethodBody<'a> {
         }
 
         let expected = scope.return_type;
+        let stype = self.self_type;
 
-        if !TypeChecker::check_return(
-            self.db(),
-            returned,
-            expected,
-            self.self_type,
-        ) {
+        if !TypeChecker::check_return(self.db_mut(), returned, expected, stype)
+        {
             self.state.diagnostics.type_error(
                 format_type(self.db(), returned),
                 format_type(self.db(), expected),
@@ -3212,11 +3211,13 @@ impl<'a> CheckMethodBody<'a> {
                 pid.assign(self.db_mut(), typ);
             }
             ThrowKind::Result(ret_ok, ret_err) => {
+                let stype = self.self_type;
+
                 if !TypeChecker::check_return(
-                    self.db(),
+                    self.db_mut(),
                     throw_type,
                     ret_err,
-                    self.self_type,
+                    stype,
                 ) {
                     self.state.diagnostics.invalid_throw(
                         ThrowKind::Result(ret_ok, expr)
@@ -3284,8 +3285,9 @@ impl<'a> CheckMethodBody<'a> {
         let first = types[0].0;
 
         for (typ, loc) in types.drain(1..) {
-            if !TypeChecker::check_return(self.db(), typ, first, self.self_type)
-            {
+            let stype = self.self_type;
+
+            if !TypeChecker::check_return(self.db_mut(), typ, first, stype) {
                 self.state.diagnostics.type_error(
                     format_type(self.db(), typ),
                     format_type(self.db(), first),
@@ -3475,7 +3477,7 @@ impl<'a> CheckMethodBody<'a> {
                     {
                         let exp = id.as_type_for_pointer();
 
-                        if !TypeChecker::check(self.db(), value, exp) {
+                        if !TypeChecker::check(self.db_mut(), value, exp) {
                             self.state.diagnostics.type_error(
                                 self.fmt(value),
                                 self.fmt(exp),
@@ -3588,7 +3590,7 @@ impl<'a> CheckMethodBody<'a> {
             TypeResolver::new(self.db_mut(), &targs, bounds).resolve(raw_type);
         let value = value.cast_according_to(self.db(), var_type);
 
-        if !TypeChecker::check(self.db(), value, var_type) {
+        if !TypeChecker::check(self.db_mut(), value, var_type) {
             self.state.diagnostics.type_error(
                 self.fmt(value),
                 self.fmt(var_type),
@@ -3666,7 +3668,7 @@ impl<'a> CheckMethodBody<'a> {
 
         let value = value.cast_according_to(self.db(), var_type);
 
-        if !TypeChecker::check(self.db(), value, var_type) {
+        if !TypeChecker::check(self.db_mut(), value, var_type) {
             self.state.diagnostics.type_error(
                 self.fmt(value),
                 self.fmt(var_type),
@@ -3803,7 +3805,7 @@ impl<'a> CheckMethodBody<'a> {
                 )
                 .cast_according_to(self.db(), exp);
 
-            if !TypeChecker::check(self.db(), given, exp) {
+            if !TypeChecker::check(self.db_mut(), given, exp) {
                 self.state.diagnostics.type_error(
                     format_type(self.db(), given),
                     format_type(self.db(), exp),
@@ -4180,7 +4182,7 @@ impl<'a> CheckMethodBody<'a> {
             let exp =
                 ins.type_arguments(self.db()).and_then(|a| a.get(par)).unwrap();
 
-            if !TypeChecker::check(self.db(), got, exp) {
+            if !TypeChecker::check(self.db_mut(), got, exp) {
                 self.state.diagnostics.type_error(
                     format_type(self.db(), got),
                     format_type(self.db(), exp),
@@ -4280,9 +4282,9 @@ impl<'a> CheckMethodBody<'a> {
 
             let value = self.expression(val_expr, scope);
             let value_casted = value.cast_according_to(self.db(), expected);
-            let checker = TypeChecker::new(self.db());
             let mut env =
                 Environment::new(value_casted.type_arguments(self.db()), targs);
+            let checker = TypeChecker::new(self.db_mut());
 
             if !checker.run(value_casted, expected, &mut env) {
                 self.state.diagnostics.type_error(
@@ -4503,11 +4505,13 @@ impl<'a> CheckMethodBody<'a> {
                 ThrowKind::Result(ok, expr_err),
                 ThrowKind::Result(ret_ok, ret_err),
             ) => {
+                let stype = self.self_type;
+
                 if TypeChecker::check_return(
-                    self.db(),
+                    self.db_mut(),
                     expr_err,
                     ret_err,
-                    self.self_type,
+                    stype,
                 ) {
                     return ok;
                 }

@@ -496,7 +496,7 @@ impl<'a> CheckTraitImplementations<'a> {
         }
 
         for req in trait_ins.instance_of().required_traits(self.db()) {
-            let mut checker = TypeChecker::new(self.db());
+            let mut checker = TypeChecker::new(self.db_mut());
 
             if !checker.type_implements_trait(type_ins, req) {
                 self.state.diagnostics.error(
@@ -519,6 +519,10 @@ impl<'a> CheckTraitImplementations<'a> {
 
     fn db(&self) -> &Database {
         &self.state.db
+    }
+
+    fn db_mut(&mut self) -> &mut Database {
+        &mut self.state.db
     }
 }
 

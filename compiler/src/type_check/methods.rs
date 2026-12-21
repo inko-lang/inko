@@ -1423,7 +1423,8 @@ impl<'a> ImplementTraitMethods<'a> {
         let mut env =
             Environment::with_self_type(targs.clone(), targs, self_type);
 
-        if !TypeChecker::new(self.db()).check_method(method, original, &mut env)
+        if !TypeChecker::new(self.db_mut())
+            .check_method(method, original, &mut env)
         {
             let file = self.file();
             let lhs = TypeFormatter::with_self_type(

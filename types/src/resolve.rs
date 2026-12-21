@@ -44,7 +44,7 @@ pub struct TypeResolver<'a> {
     surrounding_trait: Option<TraitId>,
 
     /// The type to replace `Self` with, if any.
-    self_type: Option<TypeEnum>,
+    pub(crate) self_type: Option<TypeEnum>,
 }
 
 impl<'a> TypeResolver<'a> {

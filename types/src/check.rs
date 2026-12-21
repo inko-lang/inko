@@ -1,6 +1,7 @@
+use crate::resolve::TypeResolver;
 use crate::{
-    Arguments, BOOL_ID, Database, FLOAT_ID, ForeignType, INT_ID, MethodId,
-    Ownership, TraitInstance, TypeArguments, TypeBounds, TypeEnum,
+    Argument, BOOL_ID, Block, Database, FLOAT_ID, ForeignType, INT_ID,
+    MethodId, Ownership, TraitInstance, TypeArguments, TypeBounds, TypeEnum,
     TypeInstance, TypeParameterId, TypePlaceholderId, TypeRef,
 };
 use std::collections::HashSet;
@@ -220,19 +221,24 @@ impl Environment {
 
 /// A type for checking if two types are compatible with each other.
 pub struct TypeChecker<'a> {
-    db: &'a Database,
+    db: &'a mut Database,
     checked: HashSet<(TypeRef, TypeRef)>,
+    depth: usize,
 }
 
 impl<'a> TypeChecker<'a> {
-    pub fn check(db: &'a Database, left: TypeRef, right: TypeRef) -> bool {
+    pub fn check(db: &'a mut Database, left: TypeRef, right: TypeRef) -> bool {
         let mut env =
             Environment::new(left.type_arguments(db), right.type_arguments(db));
 
         TypeChecker::new(db).run(left, right, &mut env)
     }
 
-    pub fn check_cast(db: &'a Database, left: TypeRef, right: TypeRef) -> bool {
+    pub fn check_cast(
+        db: &'a mut Database,
+        left: TypeRef,
+        right: TypeRef,
+    ) -> bool {
         let mut env =
             Environment::new(left.type_arguments(db), right.type_arguments(db));
 
@@ -242,7 +248,7 @@ impl<'a> TypeChecker<'a> {
     }
 
     pub fn check_return(
-        db: &'a Database,
+        db: &'a mut Database,
         left: TypeRef,
         right: TypeRef,
         self_type: TypeEnum,
@@ -257,8 +263,8 @@ impl<'a> TypeChecker<'a> {
         TypeChecker::new(db).check_type_ref(left, right, &mut env, rules)
     }
 
-    pub fn new(db: &'a Database) -> TypeChecker<'a> {
-        TypeChecker { db, checked: HashSet::new() }
+    pub fn new(db: &'a mut Database) -> TypeChecker<'a> {
+        TypeChecker { db, checked: HashSet::new(), depth: 0 }
     }
 
     pub fn run(
@@ -300,6 +306,32 @@ impl<'a> TypeChecker<'a> {
         env: &mut Environment,
     ) -> bool {
         let rules = Rules::new();
+
+        if left.number_of_type_parameters(self.db)
+            != right.number_of_type_parameters(self.db)
+        {
+            return false;
+        }
+
+        if !left
+            .type_parameters(self.db)
+            .into_iter()
+            .zip(right.type_parameters(self.db))
+            .all(|(lhs, rhs)| self.check_parameters(lhs, rhs, env, rules))
+        {
+            return false;
+        }
+
+        if !self.check_arguments(
+            left.arguments(self.db),
+            right.arguments(self.db),
+            env,
+            rules.with_strict_subtyping(),
+            true,
+        ) {
+            return false;
+        }
+
         let lhs = left.get(self.db);
         let rhs = right.get(self.db);
 
@@ -312,29 +344,6 @@ impl<'a> TypeChecker<'a> {
         }
 
         if lhs.name != rhs.name {
-            return false;
-        }
-
-        if lhs.type_parameters.len() != rhs.type_parameters.len() {
-            return false;
-        }
-
-        if !lhs
-            .type_parameters
-            .values()
-            .zip(rhs.type_parameters.values())
-            .all(|(&lhs, &rhs)| self.check_parameters(lhs, rhs, env, rules))
-        {
-            return false;
-        }
-
-        if !self.check_arguments(
-            &lhs.arguments,
-            &rhs.arguments,
-            env,
-            rules.with_strict_subtyping(),
-            true,
-        ) {
             return false;
         }
 
@@ -388,7 +397,37 @@ impl<'a> TypeChecker<'a> {
         })
     }
 
+    pub fn type_implements_trait(
+        &mut self,
+        left: TypeInstance,
+        right: TraitInstance,
+    ) -> bool {
+        let mut env = Environment::new(
+            TypeArguments::for_type(self.db, left),
+            TypeArguments::for_trait(self.db, right),
+        );
+
+        let rules = Rules::new().with_relaxed_subtyping();
+
+        self.check_type_with_trait(left, right, &mut env, rules)
+    }
+
     fn check_type_ref(
+        &mut self,
+        left: TypeRef,
+        right: TypeRef,
+        env: &mut Environment,
+        rules: Rules,
+    ) -> bool {
+        self.depth += 1;
+
+        let res = self.check_type_ref_without_depth(left, right, env, rules);
+
+        self.depth -= 1;
+        res
+    }
+
+    fn check_type_ref_without_depth(
         &mut self,
         left: TypeRef,
         right: TypeRef,
@@ -787,14 +826,10 @@ impl<'a> TypeChecker<'a> {
                         return true;
                     }
 
-                    let lhs_args = lhs.type_arguments(self.db).unwrap();
-                    let rhs_args = rhs.type_arguments(self.db).unwrap();
-
                     lhs.instance_of.type_parameters(self.db).into_iter().all(
                         |param| {
-                            lhs_args
-                                .get(param)
-                                .zip(rhs_args.get(param))
+                            lhs.type_argument(self.db, param)
+                                .zip(rhs.type_argument(self.db, param))
                                 .is_some_and(|(lhs, rhs)| {
                                     self.check_type_ref(lhs, rhs, env, rules)
                                 })
@@ -873,11 +908,9 @@ impl<'a> TypeChecker<'a> {
             }
             TypeEnum::Closure(lhs) => match right_id {
                 TypeEnum::Closure(rhs) => {
-                    let lhs_obj = lhs.get(self.db);
-                    let rhs_obj = rhs.get(self.db);
                     let valid = self.check_arguments(
-                        &lhs_obj.arguments,
-                        &rhs_obj.arguments,
+                        lhs.arguments(self.db),
+                        rhs.arguments(self.db),
                         env,
                         rules,
                         false,
@@ -888,8 +921,8 @@ impl<'a> TypeChecker<'a> {
                     // when the return type is a to-infer type parameter).
                     valid
                         & self.check_type_ref(
-                            lhs_obj.return_type,
-                            rhs_obj.return_type,
+                            lhs.return_type(self.db),
+                            rhs.return_type(self.db),
                             env,
                             rules.with_kind(Kind::Return),
                         )
@@ -984,6 +1017,9 @@ impl<'a> TypeChecker<'a> {
         env: &mut Environment,
         rules: Rules,
     ) -> bool {
+        let (left, left_id) =
+            self.resolve_before_assignment(left, left_id, env);
+
         // By assigning the placeholder first, recursive checks against the same
         // placeholder don't keep recursing into this method, instead checking
         // against the value on the left.
@@ -1057,19 +1093,35 @@ impl<'a> TypeChecker<'a> {
         res
     }
 
-    pub fn type_implements_trait(
+    /// Resolves a type before assigning it to a placeholder.
+    ///
+    /// Generic types may refer to type arguments stored in the environment and
+    /// not themselves. When those types are assigned to placeholders we then
+    /// lose that information, causing type specialization to encounter type
+    /// parameters not assigned a type.
+    ///
+    /// To prevent this from happening we resolve such types _before_ the
+    /// assignment, but only if this is necessary (i.e. it's not needed for the
+    /// outer-most type).
+    fn resolve_before_assignment(
         &mut self,
-        left: TypeInstance,
-        right: TraitInstance,
-    ) -> bool {
-        let mut env = Environment::new(
-            TypeArguments::for_type(self.db, left),
-            TypeArguments::for_trait(self.db, right),
-        );
+        type_ref: TypeRef,
+        type_enum: TypeEnum,
+        env: &Environment,
+    ) -> (TypeRef, TypeEnum) {
+        if self.depth == 1 || !type_ref.is_generic(self.db) {
+            return (type_ref, type_enum);
+        }
 
-        let rules = Rules::new().with_relaxed_subtyping();
+        // The bounds, if any, are already in the environment at this point so
+        // we can just pass an empty/dummy bounds value.
+        let bounds = TypeBounds::new();
+        let new_type =
+            TypeResolver::new(self.db, &env.left, &bounds).resolve(type_ref);
 
-        self.check_type_with_trait(left, right, &mut env, rules)
+        // We only reach this point for known valid types, so we can't ever
+        // encounter e.g. an unknown type at this point.
+        (new_type, new_type.as_type_enum(self.db).unwrap())
     }
 
     fn check_type_with_trait(
@@ -1117,7 +1169,8 @@ impl<'a> TypeChecker<'a> {
         let imp = if let Some(found) =
             left.instance_of.trait_implementation(self.db, right.instance_of)
         {
-            found
+            // TODO: remove clone?
+            found.clone()
         } else {
             return false;
         };
@@ -1241,20 +1294,19 @@ impl<'a> TypeChecker<'a> {
             return true;
         }
 
-        let lhs_args = left.type_arguments(self.db).unwrap();
-        let rhs_args = right.type_arguments(self.db).unwrap();
-
         left.instance_of.type_parameters(self.db).into_iter().all(|param| {
-            lhs_args.get(param).zip(rhs_args.get(param)).is_some_and(
-                |(l, r)| self.check_type_ref(l, r, env, rules.infer_as_rigid()),
-            )
+            left.type_argument(self.db, param)
+                .zip(right.type_argument(self.db, param))
+                .is_some_and(|(l, r)| {
+                    self.check_type_ref(l, r, env, rules.infer_as_rigid())
+                })
         })
     }
 
     fn check_arguments(
         &mut self,
-        left: &Arguments,
-        right: &Arguments,
+        left: Vec<Argument>,
+        right: Vec<Argument>,
         env: &mut Environment,
         rules: Rules,
         same_name: bool,
@@ -1263,20 +1315,13 @@ impl<'a> TypeChecker<'a> {
             return false;
         }
 
-        left.mapping.values().zip(right.mapping.values()).all(
-            |(ours, theirs)| {
-                if same_name && ours.name != theirs.name {
-                    return false;
-                }
+        left.into_iter().zip(right).all(|(ours, theirs)| {
+            if same_name && ours.name != theirs.name {
+                return false;
+            }
 
-                self.check_type_ref(
-                    ours.value_type,
-                    theirs.value_type,
-                    env,
-                    rules,
-                )
-            },
-        )
+            self.check_type_ref(ours.value_type, theirs.value_type, env, rules)
+        })
     }
 
     fn resolve(
@@ -1429,7 +1474,7 @@ mod tests {
     };
 
     #[track_caller]
-    fn check_ok(db: &Database, left: TypeRef, right: TypeRef) {
+    fn check_ok(db: &mut Database, left: TypeRef, right: TypeRef) {
         if !TypeChecker::check(db, left, right) {
             panic!(
                 "Expected {} to be compatible with {}",
@@ -1440,7 +1485,7 @@ mod tests {
     }
 
     #[track_caller]
-    fn check_ok_cast(db: &Database, left: TypeRef, right: TypeRef) {
+    fn check_ok_cast(db: &mut Database, left: TypeRef, right: TypeRef) {
         if !TypeChecker::check_cast(db, left, right) {
             panic!(
                 "Expected {} to be compatible with {}",
@@ -1452,7 +1497,7 @@ mod tests {
 
     #[track_caller]
     fn check_ok_placeholder(
-        db: &Database,
+        db: &mut Database,
         left: TypePlaceholderId,
         right: TypeRef,
     ) {
@@ -1462,7 +1507,7 @@ mod tests {
 
     #[track_caller]
     fn check_err_placeholder(
-        db: &Database,
+        db: &mut Database,
         left: TypePlaceholderId,
         right: TypeRef,
     ) {
@@ -1471,7 +1516,7 @@ mod tests {
     }
 
     #[track_caller]
-    fn check_err_cast(db: &Database, left: TypeRef, right: TypeRef) {
+    fn check_err_cast(db: &mut Database, left: TypeRef, right: TypeRef) {
         if TypeChecker::check_cast(db, left, right) {
             panic!(
                 "Expected {} not to be compatible with {}",
@@ -1482,7 +1527,7 @@ mod tests {
     }
 
     #[track_caller]
-    fn check_err(db: &Database, left: TypeRef, right: TypeRef) {
+    fn check_err(db: &mut Database, left: TypeRef, right: TypeRef) {
         assert!(
             !TypeChecker::check(db, left, right),
             "Expected {} to not be compatible with {}",
@@ -1492,7 +1537,7 @@ mod tests {
     }
 
     #[track_caller]
-    fn check_err_return(db: &Database, left: TypeRef, right: TypeRef) {
+    fn check_err_return(db: &mut Database, left: TypeRef, right: TypeRef) {
         let stype = instance(TypeId::int());
 
         assert!(
@@ -1514,9 +1559,9 @@ mod tests {
 
         param.add_requirements(&mut db, vec![trait_instance(to_string)]);
 
-        check_ok(&db, TypeRef::Never, placeholder(var1));
-        check_ok(&db, TypeRef::Never, placeholder(var2));
-        check_ok(&db, TypeRef::Never, TypeRef::Never);
+        check_ok(&mut db, TypeRef::Never, placeholder(var1));
+        check_ok(&mut db, TypeRef::Never, placeholder(var2));
+        check_ok(&mut db, TypeRef::Never, TypeRef::Never);
     }
 
     #[test]
@@ -1537,63 +1582,71 @@ mod tests {
         p1.add_requirements(&mut db, vec![trait_instance(to_string)]);
         implement(&mut db, trait_instance(to_string), bar);
 
-        check_ok(&db, owned(instance(foo)), owned(instance(foo)));
-        check_ok(&db, owned(instance(foo)), any(instance(foo)));
+        check_ok(&mut db, owned(instance(foo)), owned(instance(foo)));
+        check_ok(&mut db, owned(instance(foo)), any(instance(foo)));
 
         // This placeholder doesn't have any requirements
-        check_ok(&db, owned(instance(foo)), placeholder(var1));
-        assert_eq!(var1.value(&db), Some(owned(instance(foo))));
+        check_ok(&mut db, owned(instance(foo)), placeholder(var1));
+        assert_eq!(var1.value(&mut db), Some(owned(instance(foo))));
 
         // The placeholder is now assigned to Foo, so Bar shouldn't be
         // compatible with it.
-        check_err(&db, owned(instance(bar)), placeholder(var1));
+        check_err(&mut db, owned(instance(bar)), placeholder(var1));
 
         // Foo doesn't implement ToString, so the check fails.
-        check_err(&db, owned(instance(foo)), placeholder(var2));
-        assert!(var2.value(&db).is_none());
+        check_err(&mut db, owned(instance(foo)), placeholder(var2));
+        assert!(var2.value(&mut db).is_none());
 
         // Bar implements ToString, so this _does_ check and assigns the
         // placeholder.
-        check_ok(&db, owned(instance(bar)), placeholder(var3));
-        assert_eq!(var3.value(&db), Some(owned(instance(bar))));
+        check_ok(&mut db, owned(instance(bar)), placeholder(var3));
+        assert_eq!(var3.value(&mut db), Some(owned(instance(bar))));
 
         // Value types can be passed to a reference/unique values.
-        check_ok(&db, owned(instance(int)), immutable(instance(int)));
-        check_ok(&db, owned(instance(int)), uni(instance(int)));
-        check_ok(&db, owned(instance(int)), immutable_uni(instance(int)));
-        check_ok(&db, owned(instance(foo)), TypeRef::Error);
-        check_ok(&db, owned(instance(int)), owned(parameter(p2)));
-        check_ok(&db, owned(instance(int)), mutable(instance(int)));
-        check_ok(&db, owned(instance(int)), mutable_uni(instance(int)));
+        check_ok(&mut db, owned(instance(int)), immutable(instance(int)));
+        check_ok(&mut db, owned(instance(int)), uni(instance(int)));
+        check_ok(&mut db, owned(instance(int)), immutable_uni(instance(int)));
+        check_ok(&mut db, owned(instance(foo)), TypeRef::Error);
+        check_ok(&mut db, owned(instance(int)), owned(parameter(p2)));
+        check_ok(&mut db, owned(instance(int)), mutable(instance(int)));
+        check_ok(&mut db, owned(instance(int)), mutable_uni(instance(int)));
 
-        check_err(&db, owned(instance(foo)), immutable(instance(foo)));
-        check_err(&db, owned(instance(foo)), mutable(instance(foo)));
-        check_err(&db, owned(instance(foo)), owned(instance(bar)));
-        check_err(&db, owned(instance(foo)), TypeRef::Never);
-        check_err(&db, owned(instance(foo)), pointer(instance(foo)));
+        check_err(&mut db, owned(instance(foo)), immutable(instance(foo)));
+        check_err(&mut db, owned(instance(foo)), mutable(instance(foo)));
+        check_err(&mut db, owned(instance(foo)), owned(instance(bar)));
+        check_err(&mut db, owned(instance(foo)), TypeRef::Never);
+        check_err(&mut db, owned(instance(foo)), pointer(instance(foo)));
 
-        check_err(&db, owned(instance(foo)), owned(parameter(p2)));
-        check_err(&db, owned(instance(foo)), placeholder(var4));
-        check_err(&db, owned(parameter(p1)), placeholder(var4));
-        check_err(&db, uni(instance(foo)), uni(parameter(p2)));
-        check_err(&db, mutable(instance(foo)), mutable(parameter(p2)));
-        check_err(&db, immutable(instance(foo)), immutable(parameter(p2)));
+        check_err(&mut db, owned(instance(foo)), owned(parameter(p2)));
+        check_err(&mut db, owned(instance(foo)), placeholder(var4));
+        check_err(&mut db, owned(parameter(p1)), placeholder(var4));
+        check_err(&mut db, uni(instance(foo)), uni(parameter(p2)));
+        check_err(&mut db, mutable(instance(foo)), mutable(parameter(p2)));
+        check_err(&mut db, immutable(instance(foo)), immutable(parameter(p2)));
 
         // Trait values are always on the heap.
         check_err(
-            &db,
+            &mut db,
             owned(trait_instance_id(to_string)),
             owned(parameter(p2)),
         );
-        check_err(&db, owned(trait_instance_id(to_string)), placeholder(var4));
-        check_err(&db, uni(trait_instance_id(to_string)), uni(parameter(p2)));
         check_err(
-            &db,
+            &mut db,
+            owned(trait_instance_id(to_string)),
+            placeholder(var4),
+        );
+        check_err(
+            &mut db,
+            uni(trait_instance_id(to_string)),
+            uni(parameter(p2)),
+        );
+        check_err(
+            &mut db,
             mutable(trait_instance_id(to_string)),
             mutable(parameter(p2)),
         );
         check_err(
-            &db,
+            &mut db,
             immutable(trait_instance_id(to_string)),
             immutable(parameter(p2)),
         );
@@ -1606,11 +1659,11 @@ mod tests {
         let bar = new_extern_type(&mut db, "Bar");
         let param = new_parameter(&mut db, "T");
 
-        check_ok(&db, owned(instance(foo)), owned(instance(foo)));
+        check_ok(&mut db, owned(instance(foo)), owned(instance(foo)));
 
-        check_err(&db, owned(instance(foo)), owned(instance(bar)));
-        check_ok(&db, owned(instance(foo)), owned(parameter(param)));
-        check_ok(&db, uni(instance(foo)), owned(parameter(param)));
+        check_err(&mut db, owned(instance(foo)), owned(instance(bar)));
+        check_ok(&mut db, owned(instance(foo)), owned(parameter(param)));
+        check_ok(&mut db, uni(instance(foo)), owned(parameter(param)));
     }
 
     #[test]
@@ -1725,22 +1778,22 @@ mod tests {
             generic_trait_instance_id(&mut db, equal, vec![owned(things1)]);
         let things_empty = generic_instance(&mut db, array, Vec::new());
 
-        check_ok(&db, owned(things1), owned(things1));
-        check_ok(&db, owned(things1), owned(things2));
-        check_ok(&db, owned(things1), any(parameter(v_param)));
+        check_ok(&mut db, owned(things1), owned(things1));
+        check_ok(&mut db, owned(things1), owned(things2));
+        check_ok(&mut db, owned(things1), any(parameter(v_param)));
 
-        check_err(&db, owned(thing_refs), owned(parameter(v_param)));
-        check_err(&db, owned(things1), owned(trait_instance_id(length)));
-        check_err(&db, owned(floats), owned(trait_instance_id(length)));
-        check_err(&db, owned(things1), owned(trait_instance_id(to_string)));
-        check_err(&db, owned(vars), owned(trait_instance_id(to_string)));
-        assert!(var.value(&db).is_none());
+        check_err(&mut db, owned(thing_refs), owned(parameter(v_param)));
+        check_err(&mut db, owned(things1), owned(trait_instance_id(length)));
+        check_err(&mut db, owned(floats), owned(trait_instance_id(length)));
+        check_err(&mut db, owned(things1), owned(trait_instance_id(to_string)));
+        check_err(&mut db, owned(vars), owned(trait_instance_id(to_string)));
+        assert!(var.value(&mut db).is_none());
 
-        check_err(&db, owned(things1), owned(eq_things));
-        check_err(&db, owned(things1), owned(things_empty));
-        check_err(&db, owned(things1), owned(floats));
-        check_err(&db, owned(floats), owned(trait_instance_id(to_string)));
-        check_err(&db, owned(floats), any(parameter(v_param)));
+        check_err(&mut db, owned(things1), owned(eq_things));
+        check_err(&mut db, owned(things1), owned(things_empty));
+        check_err(&mut db, owned(things1), owned(floats));
+        check_err(&mut db, owned(floats), owned(trait_instance_id(to_string)));
+        check_err(&mut db, owned(floats), any(parameter(v_param)));
     }
 
     #[test]
@@ -1758,35 +1811,35 @@ mod tests {
         param.add_requirements(&mut db, vec![trait_instance(to_string)]);
         implement(&mut db, trait_instance(to_string), bar);
 
-        check_ok(&db, uni(instance(foo)), uni(instance(foo)));
-        check_ok(&db, uni(instance(foo)), owned(instance(foo)));
-        check_ok(&db, uni(instance(foo)), any(instance(foo)));
+        check_ok(&mut db, uni(instance(foo)), uni(instance(foo)));
+        check_ok(&mut db, uni(instance(foo)), owned(instance(foo)));
+        check_ok(&mut db, uni(instance(foo)), any(instance(foo)));
 
         // This placeholder doesn't have any requirements
-        check_ok(&db, uni(instance(foo)), placeholder(var1));
-        assert_eq!(var1.value(&db), Some(uni(instance(foo))));
+        check_ok(&mut db, uni(instance(foo)), placeholder(var1));
+        assert_eq!(var1.value(&mut db), Some(uni(instance(foo))));
 
         // The placeholder is now assigned to Foo, so Bar shouldn't be
         // compatible with it.
-        check_err(&db, uni(instance(bar)), placeholder(var1));
+        check_err(&mut db, uni(instance(bar)), placeholder(var1));
 
         // Foo doesn't implement ToString, so the check fails.
-        check_err(&db, uni(instance(foo)), placeholder(var2));
-        assert!(var2.value(&db).is_none());
+        check_err(&mut db, uni(instance(foo)), placeholder(var2));
+        assert!(var2.value(&mut db).is_none());
 
         // Bar implements ToString, so this _does_ check and assigns the
         // placeholder.
-        check_ok(&db, uni(instance(bar)), placeholder(var3));
-        assert_eq!(var3.value(&db), Some(uni(instance(bar))));
+        check_ok(&mut db, uni(instance(bar)), placeholder(var3));
+        assert_eq!(var3.value(&mut db), Some(uni(instance(bar))));
 
         // Value types can be passed to a reference.
-        check_ok(&db, uni(instance(int)), immutable(instance(int)));
-        check_ok(&db, uni(instance(int)), mutable(instance(int)));
-        check_ok(&db, uni(instance(foo)), TypeRef::Error);
-        check_err(&db, uni(instance(foo)), immutable(instance(foo)));
-        check_err(&db, uni(instance(foo)), mutable(instance(foo)));
-        check_err(&db, uni(instance(foo)), uni(instance(bar)));
-        check_err(&db, uni(instance(foo)), TypeRef::Never);
+        check_ok(&mut db, uni(instance(int)), immutable(instance(int)));
+        check_ok(&mut db, uni(instance(int)), mutable(instance(int)));
+        check_ok(&mut db, uni(instance(foo)), TypeRef::Error);
+        check_err(&mut db, uni(instance(foo)), immutable(instance(foo)));
+        check_err(&mut db, uni(instance(foo)), mutable(instance(foo)));
+        check_err(&mut db, uni(instance(foo)), uni(instance(bar)));
+        check_err(&mut db, uni(instance(foo)), TypeRef::Never);
     }
 
     #[test]
@@ -1799,10 +1852,10 @@ mod tests {
 
         param.set_mutable(&mut db);
 
-        check_err(&db, uni(instance(foo)), placeholder(var1));
-        check_err(&db, uni(instance(foo)), placeholder(var1.as_mut()));
-        check_ok(&db, uni(instance(foo)), placeholder(var1.as_owned()));
-        check_ok(&db, uni(instance(foo)), placeholder(var2.as_uni()));
+        check_err(&mut db, uni(instance(foo)), placeholder(var1));
+        check_err(&mut db, uni(instance(foo)), placeholder(var1.as_mut()));
+        check_ok(&mut db, uni(instance(foo)), placeholder(var1.as_owned()));
+        check_ok(&mut db, uni(instance(foo)), placeholder(var2.as_uni()));
     }
 
     #[test]
@@ -1916,21 +1969,21 @@ mod tests {
         let eq_things =
             generic_trait_instance_id(&mut db, equal, vec![uni(things1)]);
 
-        check_ok(&db, uni(things1), uni(things1));
-        check_ok(&db, uni(things1), uni(things2));
-        check_ok(&db, uni(things1), any(parameter(v_param)));
-        check_ok(&db, uni(things1), uni(parameter(v_param)));
+        check_ok(&mut db, uni(things1), uni(things1));
+        check_ok(&mut db, uni(things1), uni(things2));
+        check_ok(&mut db, uni(things1), any(parameter(v_param)));
+        check_ok(&mut db, uni(things1), uni(parameter(v_param)));
 
-        check_err(&db, uni(things1), uni(eq_things));
-        check_err(&db, uni(things1), uni(trait_instance_id(length)));
-        check_err(&db, uni(floats), uni(trait_instance_id(length)));
-        check_err(&db, uni(things1), uni(trait_instance_id(to_string)));
-        check_err(&db, uni(vars), uni(trait_instance_id(to_string)));
-        assert!(var.value(&db).is_none());
-        check_err(&db, uni(thing_refs), uni(parameter(v_param)));
-        check_err(&db, uni(things1), uni(floats));
-        check_err(&db, uni(floats), uni(trait_instance_id(to_string)));
-        check_err(&db, uni(floats), any(parameter(v_param)));
+        check_err(&mut db, uni(things1), uni(eq_things));
+        check_err(&mut db, uni(things1), uni(trait_instance_id(length)));
+        check_err(&mut db, uni(floats), uni(trait_instance_id(length)));
+        check_err(&mut db, uni(things1), uni(trait_instance_id(to_string)));
+        check_err(&mut db, uni(vars), uni(trait_instance_id(to_string)));
+        assert!(var.value(&mut db).is_none());
+        check_err(&mut db, uni(thing_refs), uni(parameter(v_param)));
+        check_err(&mut db, uni(things1), uni(floats));
+        check_err(&mut db, uni(floats), uni(trait_instance_id(to_string)));
+        check_err(&mut db, uni(floats), any(parameter(v_param)));
     }
 
     #[test]
@@ -1940,15 +1993,15 @@ mod tests {
         let param2 = new_parameter(&mut db, "B");
         let var = TypePlaceholder::alloc(&mut db, None);
 
-        check_ok(&db, any(parameter(param1)), any(parameter(param2)));
-        check_ok(&db, any(parameter(param1)), immutable(parameter(param2)));
-        check_ok(&db, any(parameter(param1)), TypeRef::Error);
-        check_ok(&db, any(parameter(param1)), placeholder(var));
-        assert_eq!(var.value(&db), Some(any(parameter(param1))));
+        check_ok(&mut db, any(parameter(param1)), any(parameter(param2)));
+        check_ok(&mut db, any(parameter(param1)), immutable(parameter(param2)));
+        check_ok(&mut db, any(parameter(param1)), TypeRef::Error);
+        check_ok(&mut db, any(parameter(param1)), placeholder(var));
+        assert_eq!(var.value(&mut db), Some(any(parameter(param1))));
 
-        check_err(&db, any(parameter(param1)), owned(parameter(param2)));
-        check_err(&db, any(parameter(param1)), uni(parameter(param2)));
-        check_err(&db, any(parameter(param1)), mutable(parameter(param2)));
+        check_err(&mut db, any(parameter(param1)), owned(parameter(param2)));
+        check_err(&mut db, any(parameter(param1)), uni(parameter(param2)));
+        check_err(&mut db, any(parameter(param1)), mutable(parameter(param2)));
     }
 
     #[test]
@@ -1962,26 +2015,42 @@ mod tests {
 
         param.set_mutable(&mut db);
 
-        check_ok(&db, immutable(instance(thing)), immutable(instance(thing)));
-        check_ok(&db, immutable(instance(thing)), any(instance(thing)));
+        check_ok(
+            &mut db,
+            immutable(instance(thing)),
+            immutable(instance(thing)),
+        );
+        check_ok(&mut db, immutable(instance(thing)), any(instance(thing)));
 
         // Value types can be passed around this way.
-        check_ok(&db, immutable(instance(int)), owned(instance(int)));
-        check_ok(&db, immutable(instance(int)), uni(instance(int)));
+        check_ok(&mut db, immutable(instance(int)), owned(instance(int)));
+        check_ok(&mut db, immutable(instance(int)), uni(instance(int)));
 
-        check_ok(&db, immutable(instance(thing)), placeholder(var));
-        assert_eq!(var.value(&db), Some(immutable(instance(thing))));
+        check_ok(&mut db, immutable(instance(thing)), placeholder(var));
+        assert_eq!(var.value(&mut db), Some(immutable(instance(thing))));
 
-        check_ok(&db, immutable(instance(thing)), TypeRef::Error);
-        check_ok(&db, immutable(instance(int)), any(parameter(param)));
+        check_ok(&mut db, immutable(instance(thing)), TypeRef::Error);
+        check_ok(&mut db, immutable(instance(int)), any(parameter(param)));
 
-        check_err(&db, immutable(instance(int)), placeholder(mutable_var));
-        check_err(&db, immutable(instance(int)), mutable(instance(int)));
-        check_err(&db, immutable(instance(thing)), mutable(instance(thing)));
-        check_err(&db, immutable(instance(thing)), owned(instance(thing)));
-        check_err(&db, immutable(instance(thing)), any(parameter(param)));
-        check_err(&db, immutable(instance(thing)), placeholder(mutable_var));
-        check_err(&db, immutable(instance(thing)), pointer(instance(thing)));
+        check_err(&mut db, immutable(instance(int)), placeholder(mutable_var));
+        check_err(&mut db, immutable(instance(int)), mutable(instance(int)));
+        check_err(
+            &mut db,
+            immutable(instance(thing)),
+            mutable(instance(thing)),
+        );
+        check_err(&mut db, immutable(instance(thing)), owned(instance(thing)));
+        check_err(&mut db, immutable(instance(thing)), any(parameter(param)));
+        check_err(
+            &mut db,
+            immutable(instance(thing)),
+            placeholder(mutable_var),
+        );
+        check_err(
+            &mut db,
+            immutable(instance(thing)),
+            pointer(instance(thing)),
+        );
     }
 
     #[test]
@@ -1991,22 +2060,22 @@ mod tests {
         let int = TypeId::int();
         let var = TypePlaceholder::alloc(&mut db, None);
 
-        check_ok(&db, mutable(instance(thing)), immutable(instance(thing)));
-        check_ok(&db, mutable(instance(thing)), mutable(instance(thing)));
-        check_ok(&db, mutable(instance(thing)), any(instance(thing)));
+        check_ok(&mut db, mutable(instance(thing)), immutable(instance(thing)));
+        check_ok(&mut db, mutable(instance(thing)), mutable(instance(thing)));
+        check_ok(&mut db, mutable(instance(thing)), any(instance(thing)));
 
         // Value types can be passed around this way.
-        check_ok(&db, mutable(instance(int)), owned(instance(int)));
-        check_ok(&db, mutable(instance(int)), uni(instance(int)));
+        check_ok(&mut db, mutable(instance(int)), owned(instance(int)));
+        check_ok(&mut db, mutable(instance(int)), uni(instance(int)));
 
-        check_ok(&db, mutable(instance(thing)), placeholder(var));
-        assert_eq!(var.value(&db), Some(mutable(instance(thing))));
+        check_ok(&mut db, mutable(instance(thing)), placeholder(var));
+        assert_eq!(var.value(&mut db), Some(mutable(instance(thing))));
 
-        check_ok(&db, mutable(instance(thing)), TypeRef::Error);
+        check_ok(&mut db, mutable(instance(thing)), TypeRef::Error);
 
-        check_err(&db, mutable(instance(thing)), owned(instance(thing)));
-        check_err(&db, mutable(instance(thing)), uni(instance(thing)));
-        check_err(&db, mutable(instance(thing)), pointer(instance(thing)));
+        check_err(&mut db, mutable(instance(thing)), owned(instance(thing)));
+        check_err(&mut db, mutable(instance(thing)), uni(instance(thing)));
+        check_err(&mut db, mutable(instance(thing)), pointer(instance(thing)));
     }
 
     #[test]
@@ -2019,14 +2088,14 @@ mod tests {
             type_arguments(vec![(param, placeholder(var))]),
         );
 
-        let res = TypeChecker::new(&db).run(
+        let res = TypeChecker::new(&mut db).run(
             mutable(rigid(param)),
             mutable(parameter(param)),
             &mut env,
         );
 
         assert!(res);
-        assert_eq!(var.value(&db), Some(any(rigid(param))));
+        assert_eq!(var.value(&mut db), Some(any(rigid(param))));
     }
 
     #[test]
@@ -2040,14 +2109,14 @@ mod tests {
             type_arguments(vec![(param, placeholder(var))]),
         );
 
-        let res = TypeChecker::new(&db).run(
+        let res = TypeChecker::new(&mut db).run(
             immutable(instance(thing)),
             immutable(parameter(param)),
             &mut env,
         );
 
         assert!(res);
-        assert_eq!(var.value(&db), Some(owned(instance(thing))));
+        assert_eq!(var.value(&mut db), Some(owned(instance(thing))));
     }
 
     #[test]
@@ -2061,7 +2130,7 @@ mod tests {
             type_arguments(vec![(param, placeholder(var))]),
         );
 
-        let res = TypeChecker::new(&db).run(
+        let res = TypeChecker::new(&mut db).run(
             owned(instance(thing)),
             pointer(parameter(param)),
             &mut env,
@@ -2081,14 +2150,14 @@ mod tests {
             type_arguments(vec![(param, placeholder(var))]),
         );
 
-        let res = TypeChecker::new(&db).run(
+        let res = TypeChecker::new(&mut db).run(
             pointer(instance(thing)),
             pointer(parameter(param)),
             &mut env,
         );
 
         assert!(res);
-        assert_eq!(var.value(&db), Some(owned(instance(thing))));
+        assert_eq!(var.value(&mut db), Some(owned(instance(thing))));
     }
 
     #[test]
@@ -2101,15 +2170,15 @@ mod tests {
             TypeArguments::new(),
             type_arguments(vec![(param, placeholder(var))]),
         );
-        let res = TypeChecker::new(&db).run(
+        let res = TypeChecker::new(&mut db).run(
             immutable(instance(thing)),
             any(parameter(param)),
             &mut env,
         );
 
         assert!(res);
-        assert_eq!(var.value(&db), Some(immutable(instance(thing))));
-        assert_eq!(var.get(&db).value.get(), owned(instance(thing)));
+        assert_eq!(var.value(&mut db), Some(immutable(instance(thing))));
+        assert_eq!(var.get(&mut db).value.get(), owned(instance(thing)));
     }
 
     #[test]
@@ -2122,15 +2191,15 @@ mod tests {
             TypeArguments::new(),
             type_arguments(vec![(param, placeholder(var))]),
         );
-        let res = TypeChecker::new(&db).run(
+        let res = TypeChecker::new(&mut db).run(
             pointer(instance(thing)),
             any(parameter(param)),
             &mut env,
         );
 
         assert!(res);
-        assert_eq!(var.value(&db), Some(pointer(instance(thing))));
-        assert_eq!(var.get(&db).value.get(), owned(instance(thing)));
+        assert_eq!(var.value(&mut db), Some(pointer(instance(thing))));
+        assert_eq!(var.get(&mut db).value.get(), owned(instance(thing)));
     }
 
     #[test]
@@ -2157,7 +2226,7 @@ mod tests {
         let exp =
             mutable(generic_instance(&mut db, array, vec![placeholder(var)]));
 
-        check_ok(&db, given, exp);
+        check_ok(&mut db, given, exp);
     }
 
     #[test]
@@ -2166,23 +2235,23 @@ mod tests {
         let thing = new_type(&mut db, "Thing");
         let var = TypePlaceholder::alloc(&mut db, None);
 
-        check_ok(&db, immutable_uni(instance(thing)), TypeRef::Error);
+        check_ok(&mut db, immutable_uni(instance(thing)), TypeRef::Error);
         check_err(
-            &db,
+            &mut db,
             immutable_uni(instance(thing)),
             immutable(instance(thing)),
         );
         check_err(
-            &db,
+            &mut db,
             immutable_uni(instance(thing)),
             immutable_uni(instance(thing)),
         );
         check_err(
-            &db,
+            &mut db,
             immutable_uni(instance(thing)),
             mutable_uni(instance(thing)),
         );
-        check_err(&db, immutable_uni(instance(thing)), placeholder(var));
+        check_err(&mut db, immutable_uni(instance(thing)), placeholder(var));
     }
 
     #[test]
@@ -2191,19 +2260,23 @@ mod tests {
         let thing = new_type(&mut db, "Thing");
         let var = TypePlaceholder::alloc(&mut db, None);
 
-        check_ok(&db, mutable_uni(instance(thing)), TypeRef::Error);
+        check_ok(&mut db, mutable_uni(instance(thing)), TypeRef::Error);
         check_err(
-            &db,
+            &mut db,
             mutable_uni(instance(thing)),
             mutable_uni(instance(thing)),
         );
         check_err(
-            &db,
+            &mut db,
             mutable_uni(instance(thing)),
             immutable_uni(instance(thing)),
         );
-        check_err(&db, mutable_uni(instance(thing)), mutable(instance(thing)));
-        check_err(&db, mutable_uni(instance(thing)), placeholder(var));
+        check_err(
+            &mut db,
+            mutable_uni(instance(thing)),
+            mutable(instance(thing)),
+        );
+        check_err(&mut db, mutable_uni(instance(thing)), placeholder(var));
     }
 
     #[test]
@@ -2211,8 +2284,8 @@ mod tests {
         let mut db = Database::new();
         let var = TypePlaceholder::alloc(&mut db, None);
 
-        check_ok(&db, placeholder(var), TypeRef::int());
-        assert_eq!(var.value(&db), Some(TypeRef::int()));
+        check_ok(&mut db, placeholder(var), TypeRef::int());
+        assert_eq!(var.value(&mut db), Some(TypeRef::int()));
     }
 
     #[test]
@@ -2226,16 +2299,16 @@ mod tests {
         let mut_var = TypePlaceholder::alloc(&mut db, None).as_mut();
         let uni_var = TypePlaceholder::alloc(&mut db, None).as_uni();
 
-        check_ok(&db, owned(instance(thing)), placeholder(any_var));
-        check_ok(&db, owned(instance(thing)), placeholder(owned_var));
+        check_ok(&mut db, owned(instance(thing)), placeholder(any_var));
+        check_ok(&mut db, owned(instance(thing)), placeholder(owned_var));
 
-        check_err(&db, owned(instance(thing)), placeholder(ref_var));
-        check_err(&db, owned(instance(thing)), placeholder(mut_var));
-        check_err(&db, owned(instance(thing)), placeholder(uni_var));
+        check_err(&mut db, owned(instance(thing)), placeholder(ref_var));
+        check_err(&mut db, owned(instance(thing)), placeholder(mut_var));
+        check_err(&mut db, owned(instance(thing)), placeholder(uni_var));
 
-        check_ok(&db, owned(instance(int)), placeholder(ref_var));
-        check_ok(&db, owned(instance(int)), placeholder(uni_var));
-        check_err(&db, owned(instance(int)), placeholder(mut_var));
+        check_ok(&mut db, owned(instance(int)), placeholder(ref_var));
+        check_ok(&mut db, owned(instance(int)), placeholder(uni_var));
+        check_err(&mut db, owned(instance(int)), placeholder(mut_var));
     }
 
     #[test]
@@ -2249,19 +2322,23 @@ mod tests {
         let p2 = TypePlaceholder::alloc(&mut db, None);
         let p3 = TypePlaceholder::alloc(&mut db, Some(param));
 
-        check_ok_placeholder(&db, p1, placeholder(p2));
-        check_ok_placeholder(&db, p1, placeholder(p2.as_owned()));
-        check_ok_placeholder(&db, p1.as_owned(), placeholder(p2));
-        check_ok_placeholder(&db, p1.as_owned(), placeholder(p2.as_owned()));
-        check_ok_placeholder(&db, p1.as_uni(), placeholder(p2));
-        check_ok_placeholder(&db, p1.as_uni(), placeholder(p2.as_owned()));
-        check_ok_placeholder(&db, p1.as_uni(), placeholder(p2.as_uni()));
-        check_ok_placeholder(&db, p1.as_ref(), placeholder(p2));
-        check_err_placeholder(&db, p1.as_ref(), placeholder(p3));
-        check_ok_placeholder(&db, p1.as_ref(), placeholder(p2.as_ref()));
-        check_ok_placeholder(&db, p1.as_mut(), placeholder(p2));
-        check_ok_placeholder(&db, p1.as_mut(), placeholder(p2.as_ref()));
-        check_ok_placeholder(&db, p1.as_mut(), placeholder(p2.as_mut()));
+        check_ok_placeholder(&mut db, p1, placeholder(p2));
+        check_ok_placeholder(&mut db, p1, placeholder(p2.as_owned()));
+        check_ok_placeholder(&mut db, p1.as_owned(), placeholder(p2));
+        check_ok_placeholder(
+            &mut db,
+            p1.as_owned(),
+            placeholder(p2.as_owned()),
+        );
+        check_ok_placeholder(&mut db, p1.as_uni(), placeholder(p2));
+        check_ok_placeholder(&mut db, p1.as_uni(), placeholder(p2.as_owned()));
+        check_ok_placeholder(&mut db, p1.as_uni(), placeholder(p2.as_uni()));
+        check_ok_placeholder(&mut db, p1.as_ref(), placeholder(p2));
+        check_err_placeholder(&mut db, p1.as_ref(), placeholder(p3));
+        check_ok_placeholder(&mut db, p1.as_ref(), placeholder(p2.as_ref()));
+        check_ok_placeholder(&mut db, p1.as_mut(), placeholder(p2));
+        check_ok_placeholder(&mut db, p1.as_mut(), placeholder(p2.as_ref()));
+        check_ok_placeholder(&mut db, p1.as_mut(), placeholder(p2.as_mut()));
     }
 
     #[test]
@@ -2276,30 +2353,30 @@ mod tests {
         let int = TypeId::int();
         let thing = new_type(&mut db, "Thing");
 
-        check_ok_placeholder(&db, p1, owned(instance(int)));
-        check_ok_placeholder(&db, p1.as_owned(), owned(instance(int)));
-        check_ok_placeholder(&db, p1.as_owned(), any(instance(int)));
-        check_ok_placeholder(&db, p1.as_uni(), owned(instance(int)));
-        check_ok_placeholder(&db, p1.as_uni(), immutable(instance(int)));
-        check_ok_placeholder(&db, p1.as_uni(), mutable(instance(int)));
-        check_ok_placeholder(&db, p1.as_uni(), uni(instance(int)));
-        check_ok_placeholder(&db, p1.as_ref(), any(parameter(param1)));
-        check_ok_placeholder(&db, p1.as_ref(), immutable(instance(int)));
-        check_ok_placeholder(&db, p1.as_ref(), any(instance(int)));
-        check_ok_placeholder(&db, p1.as_ref(), owned(instance(int)));
-        check_ok_placeholder(&db, p1.as_ref(), uni(instance(int)));
-        check_ok_placeholder(&db, p1.as_ref(), mutable(instance(int)));
-        check_ok_placeholder(&db, p1.as_mut(), any(instance(int)));
-        check_ok_placeholder(&db, p1.as_mut(), immutable(instance(int)));
-        check_ok_placeholder(&db, p1.as_mut(), mutable(instance(int)));
-        check_ok_placeholder(&db, p1.as_mut(), owned(instance(int)));
-        check_ok_placeholder(&db, p1.as_mut(), uni(instance(int)));
-        check_ok_placeholder(&db, p1.as_uni(), owned(instance(thing)));
+        check_ok_placeholder(&mut db, p1, owned(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_owned(), owned(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_owned(), any(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_uni(), owned(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_uni(), immutable(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_uni(), mutable(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_uni(), uni(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_ref(), any(parameter(param1)));
+        check_ok_placeholder(&mut db, p1.as_ref(), immutable(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_ref(), any(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_ref(), owned(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_ref(), uni(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_ref(), mutable(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_mut(), any(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_mut(), immutable(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_mut(), mutable(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_mut(), owned(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_mut(), uni(instance(int)));
+        check_ok_placeholder(&mut db, p1.as_uni(), owned(instance(thing)));
 
-        check_err_placeholder(&db, p1.as_uni(), immutable(instance(thing)));
-        check_err_placeholder(&db, p1.as_uni(), mutable(instance(thing)));
-        check_err_placeholder(&db, p1.as_ref(), any(parameter(param2)));
-        check_err_placeholder(&db, p1.as_ref(), owned(instance(thing)));
+        check_err_placeholder(&mut db, p1.as_uni(), immutable(instance(thing)));
+        check_err_placeholder(&mut db, p1.as_uni(), mutable(instance(thing)));
+        check_err_placeholder(&mut db, p1.as_ref(), any(parameter(param2)));
+        check_err_placeholder(&mut db, p1.as_ref(), owned(instance(thing)));
     }
 
     #[test]
@@ -2308,10 +2385,10 @@ mod tests {
         let p1 = TypePlaceholder::alloc(&mut db, None);
         let p2 = TypePlaceholder::alloc(&mut db, None);
 
-        check_ok(&db, placeholder(p1), placeholder(p2));
+        check_ok(&mut db, placeholder(p1), placeholder(p2));
 
-        assert_eq!(p1.raw_value(&db), placeholder(p2));
-        assert_eq!(p2.raw_value(&db), placeholder(p1));
+        assert_eq!(p1.raw_value(&mut db), placeholder(p2));
+        assert_eq!(p2.raw_value(&mut db), placeholder(p1));
     }
 
     #[test]
@@ -2321,10 +2398,10 @@ mod tests {
         let var2 = TypePlaceholder::alloc(&mut db, None);
         let int_ptr = pointer(instance(TypeId::int()));
 
-        check_ok(&db, placeholder(var1), int_ptr);
-        check_ok(&db, int_ptr, placeholder(var2));
-        assert_eq!(var1.value(&db), Some(int_ptr));
-        assert_eq!(var2.value(&db), Some(int_ptr));
+        check_ok(&mut db, placeholder(var1), int_ptr);
+        check_ok(&mut db, int_ptr, placeholder(var2));
+        assert_eq!(var1.value(&mut db), Some(int_ptr));
+        assert_eq!(var2.value(&mut db), Some(int_ptr));
     }
 
     #[test]
@@ -2333,7 +2410,7 @@ mod tests {
         let typ = new_extern_type(&mut db, "A");
         let var = TypePlaceholder::alloc(&mut db, None);
 
-        check_ok(&db, owned(instance(typ)), placeholder(var));
+        check_ok(&mut db, owned(instance(typ)), placeholder(var));
     }
 
     #[test]
@@ -2342,9 +2419,9 @@ mod tests {
         let param1 = new_parameter(&mut db, "A");
         let param2 = new_parameter(&mut db, "B");
 
-        check_ok(&db, pointer(rigid(param1)), pointer(rigid(param1)));
-        check_err(&db, pointer(rigid(param1)), pointer(rigid(param2)));
-        check_err(&db, pointer(parameter(param1)), pointer(rigid(param1)));
+        check_ok(&mut db, pointer(rigid(param1)), pointer(rigid(param1)));
+        check_err(&mut db, pointer(rigid(param1)), pointer(rigid(param2)));
+        check_err(&mut db, pointer(parameter(param1)), pointer(rigid(param1)));
     }
 
     #[test]
@@ -2396,11 +2473,11 @@ mod tests {
             vec![owned(trait_instance_id(animal))],
         ));
 
-        check_ok(&db, animals, animals);
-        check_err(&db, cats, animals);
-        check_err(&db, ref_cats, ref_animals);
-        check_err(&db, mut_cats, ref_animals);
-        check_err(&db, mut_cats, mut_animals);
+        check_ok(&mut db, animals, animals);
+        check_err(&mut db, cats, animals);
+        check_err(&mut db, ref_cats, ref_animals);
+        check_err(&mut db, mut_cats, ref_animals);
+        check_err(&mut db, mut_cats, mut_animals);
     }
 
     #[test]
@@ -2414,22 +2491,22 @@ mod tests {
         debug.add_required_trait(&mut db, trait_instance(display));
 
         check_ok(
-            &db,
+            &mut db,
             owned(trait_instance_id(to_string)),
             owned(trait_instance_id(to_string)),
         );
         check_ok(
-            &db,
+            &mut db,
             owned(trait_instance_id(display)),
             owned(trait_instance_id(to_string)),
         );
         check_ok(
-            &db,
+            &mut db,
             owned(trait_instance_id(debug)),
             owned(trait_instance_id(to_string)),
         );
         check_err(
-            &db,
+            &mut db,
             owned(trait_instance_id(to_string)),
             owned(trait_instance_id(display)),
         );
@@ -2463,12 +2540,12 @@ mod tests {
         let eq_empty =
             owned(generic_trait_instance_id(&mut db, equal, Vec::new()));
 
-        check_ok(&db, eq_thing, eq_thing);
-        check_ok(&db, eq_ref_thing, eq_ref_thing);
-        check_ok(&db, eq_mut_thing, eq_mut_thing);
-        check_err(&db, eq_thing, eq_ref_thing);
-        check_err(&db, eq_thing, eq_mut_thing);
-        check_err(&db, eq_thing, eq_empty);
+        check_ok(&mut db, eq_thing, eq_thing);
+        check_ok(&mut db, eq_ref_thing, eq_ref_thing);
+        check_ok(&mut db, eq_mut_thing, eq_mut_thing);
+        check_err(&mut db, eq_thing, eq_ref_thing);
+        check_err(&mut db, eq_thing, eq_mut_thing);
+        check_err(&mut db, eq_thing, eq_empty);
     }
 
     #[test]
@@ -2485,22 +2562,22 @@ mod tests {
         param3.add_requirements(&mut db, vec![trait_instance(to_string)]);
 
         check_err(
-            &db,
+            &mut db,
             owned(parameter(param1)),
             owned(trait_instance_id(equal)),
         );
         check_err(
-            &db,
+            &mut db,
             owned(parameter(param3)),
             owned(trait_instance_id(equal)),
         );
         check_err(
-            &db,
+            &mut db,
             owned(parameter(param3)),
             owned(trait_instance_id(to_string)),
         );
         check_err(
-            &db,
+            &mut db,
             owned(parameter(param2)),
             owned(trait_instance_id(equal)),
         );
@@ -2523,13 +2600,17 @@ mod tests {
         param2.add_requirements(&mut db, vec![trait_instance(to_string)]);
 
         check_ok(
-            &db,
+            &mut db,
             owned(trait_instance_id(equal)),
             owned(parameter(param1)),
         );
-        check_ok(&db, owned(trait_instance_id(foo)), owned(parameter(param2)));
+        check_ok(
+            &mut db,
+            owned(trait_instance_id(foo)),
+            owned(parameter(param2)),
+        );
         check_err(
-            &db,
+            &mut db,
             owned(trait_instance_id(to_string)),
             owned(parameter(param1)),
         );
@@ -2553,18 +2634,18 @@ mod tests {
         p5.set_copy(&mut db);
         p6.set_copy(&mut db);
 
-        check_ok(&db, owned(parameter(p1)), owned(parameter(p2)));
-        check_ok(&db, owned(parameter(p4)), owned(parameter(p3)));
-        check_ok(&db, owned(parameter(p5)), owned(parameter(p6)));
+        check_ok(&mut db, owned(parameter(p1)), owned(parameter(p2)));
+        check_ok(&mut db, owned(parameter(p4)), owned(parameter(p3)));
+        check_ok(&mut db, owned(parameter(p5)), owned(parameter(p6)));
 
-        check_err(&db, owned(parameter(p3)), owned(parameter(p4)));
-        check_err(&db, owned(parameter(p1)), owned(parameter(p5)));
-        check_err(&db, owned(parameter(p5)), owned(parameter(p1)));
+        check_err(&mut db, owned(parameter(p3)), owned(parameter(p4)));
+        check_err(&mut db, owned(parameter(p1)), owned(parameter(p5)));
+        check_err(&mut db, owned(parameter(p5)), owned(parameter(p1)));
 
-        check_err(&db, owned(rigid(p1)), any(rigid(p1)));
-        check_err(&db, immutable(rigid(p1)), any(rigid(p1)));
-        check_err(&db, mutable(rigid(p1)), any(rigid(p1)));
-        check_err(&db, uni(rigid(p1)), any(rigid(p1)));
+        check_err(&mut db, owned(rigid(p1)), any(rigid(p1)));
+        check_err(&mut db, immutable(rigid(p1)), any(rigid(p1)));
+        check_err(&mut db, mutable(rigid(p1)), any(rigid(p1)));
+        check_err(&mut db, uni(rigid(p1)), any(rigid(p1)));
     }
 
     #[test]
@@ -2574,7 +2655,7 @@ mod tests {
         let thing = new_type(&mut db, "Thing");
         let args = type_arguments(vec![(param, owned(instance(thing)))]);
         let mut env = Environment::new(args.clone(), args);
-        let res = TypeChecker::new(&db).run(
+        let res = TypeChecker::new(&mut db).run(
             immutable(instance(thing)),
             immutable(parameter(param)),
             &mut env,
@@ -2594,23 +2675,23 @@ mod tests {
 
         p3.set_copy(&mut db);
 
-        check_ok(&db, owned(rigid(p1)), TypeRef::Error);
-        check_ok(&db, immutable(rigid(p1)), immutable(rigid(p1)));
-        check_ok(&db, owned(rigid(p1)), owned(rigid(p1)));
-        check_ok(&db, owned(rigid(p1)), any(parameter(p1)));
-        check_ok(&db, immutable(rigid(p1)), immutable(parameter(p1)));
-        check_ok(&db, owned(rigid(p1)), owned(parameter(p1)));
-        check_ok(&db, owned(rigid(p3)), owned(rigid(p3)));
+        check_ok(&mut db, owned(rigid(p1)), TypeRef::Error);
+        check_ok(&mut db, immutable(rigid(p1)), immutable(rigid(p1)));
+        check_ok(&mut db, owned(rigid(p1)), owned(rigid(p1)));
+        check_ok(&mut db, owned(rigid(p1)), any(parameter(p1)));
+        check_ok(&mut db, immutable(rigid(p1)), immutable(parameter(p1)));
+        check_ok(&mut db, owned(rigid(p1)), owned(parameter(p1)));
+        check_ok(&mut db, owned(rigid(p3)), owned(rigid(p3)));
 
-        check_ok(&db, owned(rigid(p1)), placeholder(var));
-        assert_eq!(var.value(&db), Some(owned(rigid(p1))));
+        check_ok(&mut db, owned(rigid(p1)), placeholder(var));
+        assert_eq!(var.value(&mut db), Some(owned(rigid(p1))));
 
-        check_err(&db, owned(rigid(p1)), any(rigid(p1)));
-        check_err(&db, owned(rigid(p1)), owned(rigid(p2)));
-        check_err(&db, owned(rigid(p1)), owned(rigid(p3)));
-        check_err(&db, owned(rigid(p3)), owned(rigid(p1)));
-        check_err(&db, owned(rigid(p3)), owned(parameter(p4)));
-        check_err(&db, immutable(rigid(p1)), immutable(rigid(p2)));
+        check_err(&mut db, owned(rigid(p1)), any(rigid(p1)));
+        check_err(&mut db, owned(rigid(p1)), owned(rigid(p2)));
+        check_err(&mut db, owned(rigid(p1)), owned(rigid(p3)));
+        check_err(&mut db, owned(rigid(p3)), owned(rigid(p1)));
+        check_err(&mut db, owned(rigid(p3)), owned(parameter(p4)));
+        check_err(&mut db, immutable(rigid(p1)), immutable(rigid(p2)));
     }
 
     #[test]
@@ -2624,15 +2705,15 @@ mod tests {
         param1.add_requirements(&mut db, vec![trait_instance(to_string)]);
 
         check_err(
-            &db,
+            &mut db,
             immutable(rigid(param1)),
             immutable(trait_instance_id(to_string)),
         );
-        check_ok(&db, owned(rigid(param1)), any(parameter(param2)));
+        check_ok(&mut db, owned(rigid(param1)), any(parameter(param2)));
 
         // A doesn't implement Equal
         check_err(
-            &db,
+            &mut db,
             immutable(rigid(param1)),
             immutable(trait_instance_id(equal)),
         );
@@ -2647,7 +2728,7 @@ mod tests {
         fun1.set_return_type(&mut db, TypeRef::int());
         fun2.set_return_type(&mut db, TypeRef::int());
 
-        check_ok(&db, owned(closure(fun1)), owned(closure(fun2)));
+        check_ok(&mut db, owned(closure(fun1)), owned(closure(fun2)));
     }
 
     #[test]
@@ -2669,9 +2750,9 @@ mod tests {
         fun3.set_return_type(&mut db, TypeRef::int());
         fun4.set_return_type(&mut db, TypeRef::int());
 
-        check_ok(&db, owned(closure(fun1)), owned(closure(fun2)));
-        check_err(&db, owned(closure(fun3)), owned(closure(fun2)));
-        check_err(&db, owned(closure(fun1)), owned(closure(fun4)));
+        check_ok(&mut db, owned(closure(fun1)), owned(closure(fun2)));
+        check_err(&mut db, owned(closure(fun3)), owned(closure(fun2)));
+        check_err(&mut db, owned(closure(fun1)), owned(closure(fun4)));
     }
 
     #[test]
@@ -2687,8 +2768,8 @@ mod tests {
         fun2.set_return_type(&mut db, int);
         fun3.set_return_type(&mut db, float);
 
-        check_ok(&db, owned(closure(fun1)), owned(closure(fun2)));
-        check_err(&db, owned(closure(fun1)), owned(closure(fun3)));
+        check_ok(&mut db, owned(closure(fun1)), owned(closure(fun2)));
+        check_err(&mut db, owned(closure(fun1)), owned(closure(fun3)));
     }
 
     #[test]
@@ -2703,9 +2784,9 @@ mod tests {
         p2.add_requirements(&mut db, vec![trait_instance(equal)]);
         p3.set_copy(&mut db);
 
-        check_ok(&db, owned(closure(fun)), owned(parameter(p1)));
-        check_err(&db, owned(closure(fun)), owned(parameter(p2)));
-        check_err(&db, owned(closure(fun)), owned(parameter(p3)));
+        check_ok(&mut db, owned(closure(fun)), owned(parameter(p1)));
+        check_err(&mut db, owned(closure(fun)), owned(parameter(p2)));
+        check_err(&mut db, owned(closure(fun)), owned(parameter(p3)));
     }
 
     #[test]
@@ -2715,7 +2796,7 @@ mod tests {
         let param = new_parameter(&mut db, "A");
         let var = TypePlaceholder::alloc(&mut db, Some(param));
 
-        check_ok(&db, owned(closure(fun)), placeholder(var));
+        check_ok(&mut db, owned(closure(fun)), placeholder(var));
     }
 
     #[test]
@@ -2733,7 +2814,7 @@ mod tests {
         let exp = owned(generic_instance(&mut db, array, vec![ints]));
 
         var.assign(&mut db, given);
-        check_err(&db, given, exp);
+        check_err(&mut db, given, exp);
     }
 
     #[test]
@@ -2770,10 +2851,10 @@ mod tests {
             vec![immutable(instance(thing))],
         ));
 
-        check_ok(&db, owned_things, owned(parameter(exp_param)));
+        check_ok(&mut db, owned_things, owned(parameter(exp_param)));
 
         // `ref Thing` isn't mutable, so this check should fail.
-        check_err(&db, ref_things, owned(parameter(exp_param)));
+        check_err(&mut db, ref_things, owned(parameter(exp_param)));
     }
 
     #[test]
@@ -2812,8 +2893,8 @@ mod tests {
             vec![owned(instance(heap))],
         ));
 
-        check_ok(&db, stack_ary, owned(parameter(exp_param)));
-        check_err(&db, heap_ary, owned(parameter(exp_param)));
+        check_ok(&mut db, stack_ary, owned(parameter(exp_param)));
+        check_err(&mut db, heap_ary, owned(parameter(exp_param)));
     }
 
     #[test]
@@ -2856,7 +2937,7 @@ mod tests {
         // Array[Iter[Int]]
         let rhs = owned(generic_instance(&mut db, array, vec![int_iter]));
 
-        check_err(&db, lhs, rhs);
+        check_err(&mut db, lhs, rhs);
     }
 
     #[test]
@@ -2866,14 +2947,14 @@ mod tests {
         let param = new_parameter(&mut db, "T");
         let args = type_arguments(vec![(param, owned(instance(thing)))]);
         let mut env = Environment::new(args.clone(), args);
-        let res = TypeChecker::new(&db).run(
+        let res = TypeChecker::new(&mut db).run(
             owned(instance(thing)),
             owned(rigid(param)),
             &mut env,
         );
 
         assert!(!res);
-        check_ok(&db, owned(rigid(param)), any(parameter(param)));
+        check_ok(&mut db, owned(rigid(param)), any(parameter(param)));
     }
 
     #[test]
@@ -2888,7 +2969,7 @@ mod tests {
         ]);
         let mut env = Environment::new(args.clone(), args);
 
-        assert!(TypeChecker::new(&db).run(
+        assert!(TypeChecker::new(&mut db).run(
             immutable(rigid(p3)),
             any(parameter(p1)),
             &mut env,
@@ -2922,7 +3003,7 @@ mod tests {
 
         let args = type_arguments(vec![(param2, placeholder(var))]);
         let mut env = Environment::new(TypeArguments::new(), args);
-        let res = TypeChecker::new(&db).run(
+        let res = TypeChecker::new(&mut db).run(
             owned(rigid(param1)),
             any(parameter(param2)),
             &mut env,
@@ -2948,7 +3029,7 @@ mod tests {
         let mut env =
             Environment::new(TypeArguments::new(), TypeArguments::new());
 
-        assert!(!TypeChecker::new(&db).check_argument(
+        assert!(!TypeChecker::new(&mut db).check_argument(
             mutable(instance(thing)),
             mutable(trait_instance_id(to_string)),
             &mut env,
@@ -2984,7 +3065,7 @@ mod tests {
         let int_array =
             generic_instance(&mut db, array, vec![owned(instance(int))]);
 
-        assert!(!TypeChecker::new(&db).check_argument(
+        assert!(!TypeChecker::new(&mut db).check_argument(
             immutable(int_array),
             immutable(to_string_array),
             &mut env,
@@ -3015,47 +3096,59 @@ mod tests {
         let param = new_parameter(&mut db, "T");
 
         check_ok(
-            &db,
+            &mut db,
             TypeRef::foreign_signed_int(8),
             TypeRef::foreign_signed_int(8),
         );
-        check_ok(&db, TypeRef::foreign_float(32), TypeRef::foreign_float(32));
-        check_ok(&db, owned(instance(foo)), owned(instance(foo)));
+        check_ok(
+            &mut db,
+            TypeRef::foreign_float(32),
+            TypeRef::foreign_float(32),
+        );
+        check_ok(&mut db, owned(instance(foo)), owned(instance(foo)));
 
         check_ok_cast(
-            &db,
+            &mut db,
             TypeRef::foreign_signed_int(8),
             TypeRef::foreign_signed_int(16),
         );
 
         check_ok_cast(
-            &db,
+            &mut db,
             TypeRef::foreign_float(32),
             TypeRef::foreign_float(64),
         );
 
-        check_ok_cast(&db, TypeRef::foreign_signed_int(32), TypeRef::int());
-        check_ok_cast(&db, TypeRef::foreign_signed_int(64), TypeRef::string());
+        check_ok_cast(&mut db, TypeRef::foreign_signed_int(32), TypeRef::int());
         check_ok_cast(
-            &db,
+            &mut db,
+            TypeRef::foreign_signed_int(64),
+            TypeRef::string(),
+        );
+        check_ok_cast(
+            &mut db,
             TypeRef::foreign_signed_int(64),
             owned(parameter(param)),
         );
 
-        check_ok_cast(&db, TypeRef::string(), TypeRef::foreign_signed_int(64));
         check_ok_cast(
-            &db,
+            &mut db,
+            TypeRef::string(),
+            TypeRef::foreign_signed_int(64),
+        );
+        check_ok_cast(
+            &mut db,
             owned(parameter(param)),
             TypeRef::foreign_signed_int(64),
         );
 
-        check_ok_cast(&db, TypeRef::foreign_float(32), TypeRef::int());
-        check_ok_cast(&db, TypeRef::int(), TypeRef::foreign_signed_int(8));
-        check_ok_cast(&db, TypeRef::float(), TypeRef::foreign_float(32));
-        check_ok_cast(&db, TypeRef::float(), TypeRef::int());
-        check_ok_cast(&db, TypeRef::int(), TypeRef::float());
+        check_ok_cast(&mut db, TypeRef::foreign_float(32), TypeRef::int());
+        check_ok_cast(&mut db, TypeRef::int(), TypeRef::foreign_signed_int(8));
+        check_ok_cast(&mut db, TypeRef::float(), TypeRef::foreign_float(32));
+        check_ok_cast(&mut db, TypeRef::float(), TypeRef::int());
+        check_ok_cast(&mut db, TypeRef::int(), TypeRef::float());
         check_ok_cast(
-            &db,
+            &mut db,
             TypeRef::pointer(TypeEnum::Foreign(ForeignType::Int(
                 8,
                 Sign::Signed,
@@ -3063,7 +3156,7 @@ mod tests {
             TypeRef::foreign_signed_int(8),
         );
         check_ok_cast(
-            &db,
+            &mut db,
             TypeRef::pointer(TypeEnum::Foreign(ForeignType::Int(
                 8,
                 Sign::Unsigned,
@@ -3071,7 +3164,7 @@ mod tests {
             TypeRef::foreign_signed_int(8),
         );
         check_ok_cast(
-            &db,
+            &mut db,
             TypeRef::pointer(TypeEnum::Foreign(ForeignType::Int(
                 8,
                 Sign::Signed,
@@ -3079,7 +3172,7 @@ mod tests {
             TypeRef::int(),
         );
         check_ok_cast(
-            &db,
+            &mut db,
             TypeRef::int(),
             TypeRef::pointer(TypeEnum::Foreign(ForeignType::Int(
                 8,
@@ -3087,7 +3180,7 @@ mod tests {
             ))),
         );
         check_ok_cast(
-            &db,
+            &mut db,
             TypeRef::foreign_signed_int(8),
             TypeRef::pointer(TypeEnum::Foreign(ForeignType::Int(
                 8,
@@ -3095,44 +3188,52 @@ mod tests {
             ))),
         );
         check_ok_cast(
-            &db,
+            &mut db,
             TypeRef::pointer(TypeEnum::Foreign(ForeignType::Int(
                 8,
                 Sign::Signed,
             ))),
             TypeRef::pointer(TypeEnum::Foreign(ForeignType::Float(32))),
         );
-        check_ok_cast(&db, TypeRef::foreign_signed_int(8), TypeRef::boolean());
+        check_ok_cast(
+            &mut db,
+            TypeRef::foreign_signed_int(8),
+            TypeRef::boolean(),
+        );
 
         check_err(
-            &db,
+            &mut db,
             TypeRef::foreign_signed_int(32),
             TypeRef::foreign_signed_int(8),
         );
         check_err(
-            &db,
+            &mut db,
             TypeRef::foreign_signed_int(8),
             TypeRef::foreign_signed_int(16),
         );
-        check_err(&db, TypeRef::foreign_float(32), TypeRef::foreign_float(64));
         check_err(
-            &db,
+            &mut db,
+            TypeRef::foreign_float(32),
+            TypeRef::foreign_float(64),
+        );
+        check_err(
+            &mut db,
             TypeRef::foreign_signed_int(8),
             TypeRef::foreign_float(32),
         );
         check_err(
-            &db,
+            &mut db,
             TypeRef::foreign_float(8),
             TypeRef::foreign_signed_int(32),
         );
-        check_err(&db, owned(instance(foo)), owned(instance(bar)));
+        check_err(&mut db, owned(instance(foo)), owned(instance(bar)));
         check_err(
-            &db,
+            &mut db,
             owned(instance(foo)),
             TypeRef::pointer(TypeEnum::TypeInstance(TypeInstance::new(foo))),
         );
         check_err(
-            &db,
+            &mut db,
             TypeRef::pointer(TypeEnum::TypeInstance(TypeInstance::new(foo))),
             TypeRef::pointer(TypeEnum::TypeInstance(TypeInstance::new(bar))),
         );
@@ -3165,15 +3266,15 @@ mod tests {
 
         let to_string_ins = owned(trait_instance_id(to_string));
 
-        check_err_cast(&db, TypeRef::int(), to_string_ins);
-        check_err_cast(&db, TypeRef::float(), to_string_ins);
-        check_err_cast(&db, TypeRef::boolean(), to_string_ins);
-        check_err_cast(&db, TypeRef::nil(), to_string_ins);
-        check_err_cast(&db, TypeRef::string(), to_string_ins);
-        check_err_cast(&db, TypeRef::int(), owned(parameter(param)));
-        check_err_cast(&db, to_string_ins, owned(parameter(param)));
+        check_err_cast(&mut db, TypeRef::int(), to_string_ins);
+        check_err_cast(&mut db, TypeRef::float(), to_string_ins);
+        check_err_cast(&mut db, TypeRef::boolean(), to_string_ins);
+        check_err_cast(&mut db, TypeRef::nil(), to_string_ins);
+        check_err_cast(&mut db, TypeRef::string(), to_string_ins);
+        check_err_cast(&mut db, TypeRef::int(), owned(parameter(param)));
+        check_err_cast(&mut db, to_string_ins, owned(parameter(param)));
         check_err_cast(
-            &db,
+            &mut db,
             owned(instance(stack)),
             owned(TypeEnum::Foreign(ForeignType::Int(32, Sign::Signed))),
         );
@@ -3181,11 +3282,15 @@ mod tests {
 
     #[test]
     fn test_ref_value_type_with_uni_reference() {
-        let db = Database::new();
+        let mut db = Database::new();
         let int = TypeId::int();
 
-        check_ok(&db, immutable(instance(int)), immutable_uni(instance(int)));
-        check_ok(&db, mutable(instance(int)), mutable_uni(instance(int)));
+        check_ok(
+            &mut db,
+            immutable(instance(int)),
+            immutable_uni(instance(int)),
+        );
+        check_ok(&mut db, mutable(instance(int)), mutable_uni(instance(int)));
     }
 
     #[test]
@@ -3197,7 +3302,7 @@ mod tests {
             Environment::new(TypeArguments::new(), TypeArguments::new());
 
         env.right.assign(param, immutable(instance(thing)));
-        assert!(!TypeChecker::new(&db).check_argument(
+        assert!(!TypeChecker::new(&mut db).check_argument(
             immutable(instance(thing)),
             owned(parameter(param)),
             &mut env,
@@ -3219,13 +3324,13 @@ mod tests {
         env1.right.assign(param, placeholder(var));
         env2.right.assign(param, placeholder(var));
 
-        assert!(TypeChecker::new(&db).check_argument(
+        assert!(TypeChecker::new(&mut db).check_argument(
             owned(instance(thing)),
             owned(parameter(param)),
             &mut env1,
         ));
 
-        assert!(!TypeChecker::new(&db).check_argument(
+        assert!(!TypeChecker::new(&mut db).check_argument(
             immutable(instance(thing)),
             owned(parameter(param)),
             &mut env1,
@@ -3242,7 +3347,7 @@ mod tests {
             Environment::new(TypeArguments::new(), TypeArguments::new());
 
         env.right.assign(param, placeholder(var));
-        assert!(!TypeChecker::new(&db).check_argument(
+        assert!(!TypeChecker::new(&mut db).check_argument(
             owned(instance(thing)),
             uni(parameter(param)),
             &mut env,
@@ -3263,7 +3368,7 @@ mod tests {
 
         env.left.assign(param, owned(instance(thing)));
 
-        assert!(TypeChecker::new(&db).run(
+        assert!(TypeChecker::new(&mut db).run(
             any(parameter(bound)),
             owned(instance(thing)),
             &mut env
@@ -3279,14 +3384,22 @@ mod tests {
         let ref_var = TypePlaceholder::alloc(&mut db, None).as_ref();
         let mut_var = TypePlaceholder::alloc(&mut db, None).as_mut();
 
-        check_err_return(&db, owned(instance(thing)), any(instance(thing)));
-        check_err_return(&db, uni(instance(thing)), any(instance(thing)));
-        check_err_return(&db, immutable(instance(thing)), any(instance(thing)));
-        check_err_return(&db, mutable(instance(thing)), any(instance(thing)));
-        check_err_return(&db, placeholder(owned_var), any(instance(thing)));
-        check_err_return(&db, placeholder(uni_var), any(instance(thing)));
-        check_err_return(&db, placeholder(ref_var), any(instance(thing)));
-        check_err_return(&db, placeholder(mut_var), any(instance(thing)));
+        check_err_return(&mut db, owned(instance(thing)), any(instance(thing)));
+        check_err_return(&mut db, uni(instance(thing)), any(instance(thing)));
+        check_err_return(
+            &mut db,
+            immutable(instance(thing)),
+            any(instance(thing)),
+        );
+        check_err_return(
+            &mut db,
+            mutable(instance(thing)),
+            any(instance(thing)),
+        );
+        check_err_return(&mut db, placeholder(owned_var), any(instance(thing)));
+        check_err_return(&mut db, placeholder(uni_var), any(instance(thing)));
+        check_err_return(&mut db, placeholder(ref_var), any(instance(thing)));
+        check_err_return(&mut db, placeholder(mut_var), any(instance(thing)));
     }
 
     #[test]
@@ -3301,8 +3414,8 @@ mod tests {
         let ins2 = owned(inline_array(&mut db, TypeRef::int(), 1));
         let ins3 = owned(inline_array(&mut db, TypeRef::int(), 2));
 
-        check_ok(&db, ins1, ins2);
-        check_err(&db, ins1, ins3);
+        check_ok(&mut db, ins1, ins2);
+        check_err(&mut db, ins1, ins3);
     }
 
     #[test]
@@ -3315,26 +3428,26 @@ mod tests {
 
         par.set_copy(&mut db);
 
-        check_ok(&db, any(rigid(par)), placeholder(var1));
-        check_ok(&db, any(rigid(par)), placeholder(var2));
-        check_ok(&db, any(rigid(par)), placeholder(var3));
+        check_ok(&mut db, any(rigid(par)), placeholder(var1));
+        check_ok(&mut db, any(rigid(par)), placeholder(var2));
+        check_ok(&mut db, any(rigid(par)), placeholder(var3));
 
-        check_ok(&db, any(rigid(par)), any(rigid(par)));
-        check_ok(&db, any(rigid(par)), owned(rigid(par)));
-        check_ok(&db, any(rigid(par)), uni(rigid(par)));
-        check_ok(&db, any(rigid(par)), immutable_uni(rigid(par)));
-        check_ok(&db, any(rigid(par)), mutable_uni(rigid(par)));
+        check_ok(&mut db, any(rigid(par)), any(rigid(par)));
+        check_ok(&mut db, any(rigid(par)), owned(rigid(par)));
+        check_ok(&mut db, any(rigid(par)), uni(rigid(par)));
+        check_ok(&mut db, any(rigid(par)), immutable_uni(rigid(par)));
+        check_ok(&mut db, any(rigid(par)), mutable_uni(rigid(par)));
     }
 
     #[test]
     fn test_owned_value_type_with_borrows() {
-        let db = Database::new();
+        let mut db = Database::new();
         let int = TypeId::int();
 
-        check_ok(&db, owned(instance(int)), mutable(instance(int)));
-        check_ok(&db, owned(instance(int)), immutable(instance(int)));
-        check_ok(&db, owned(instance(int)), uni(instance(int)));
-        check_ok(&db, owned(instance(int)), immutable_uni(instance(int)));
-        check_ok(&db, owned(instance(int)), mutable_uni(instance(int)));
+        check_ok(&mut db, owned(instance(int)), mutable(instance(int)));
+        check_ok(&mut db, owned(instance(int)), immutable(instance(int)));
+        check_ok(&mut db, owned(instance(int)), uni(instance(int)));
+        check_ok(&mut db, owned(instance(int)), immutable_uni(instance(int)));
+        check_ok(&mut db, owned(instance(int)), mutable_uni(instance(int)));
     }
 }

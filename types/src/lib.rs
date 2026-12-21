@@ -158,7 +158,7 @@ pub enum PlaceholderRequirement {
 
 /// A type inference placeholder.
 ///
-/// A type placeholder reprents a value of which the exact type isn't
+/// A type placeholder represents a value of which the exact type isn't
 /// immediately known, and is to be inferred based on how the value is used.
 /// Take this code for example:
 ///
@@ -1323,6 +1323,14 @@ impl TraitInstance {
         let targs = &mut db.type_arguments[self.type_arguments as usize];
 
         from.copy_assigned_into(params, targs);
+    }
+
+    pub fn type_argument(
+        self,
+        db: &Database,
+        parameter: TypeParameterId,
+    ) -> Option<TypeRef> {
+        self.type_arguments(db).and_then(|t| t.get(parameter))
     }
 
     pub fn copy_type_arguments_into(
@@ -2705,6 +2713,14 @@ impl TypeInstance {
         let args = self.type_arguments(db).unwrap();
 
         args.get(par).unwrap()
+    }
+
+    pub fn type_argument(
+        self,
+        db: &Database,
+        parameter: TypeParameterId,
+    ) -> Option<TypeRef> {
+        self.type_arguments(db).and_then(|t| t.get(parameter))
     }
 
     pub fn inline_array_size(self, db: &Database) -> u32 {
@@ -4631,6 +4647,13 @@ impl ClosureId {
         self.get_mut(db).specialization_source = Some(typ);
     }
 
+    fn is_generic(self, db: &Database) -> bool {
+        let obj = self.get(db);
+
+        obj.arguments.iter().any(|a| a.value_type.is_generic(db))
+            || obj.return_type.is_generic(db)
+    }
+
     fn get_mut(self, db: &mut Database) -> &mut Closure {
         &mut db.closures[self.0]
     }
@@ -6258,6 +6281,20 @@ impl TypeRef {
             }
             TypeRef::Pointer(_) => Ownership::Pointer,
             TypeRef::Int(_) => Ownership::Owned,
+        }
+    }
+
+    fn is_generic(self, db: &Database) -> bool {
+        match self.as_type_enum(db) {
+            Ok(TypeEnum::TypeInstance(i)) => i.instance_of.is_generic(db),
+            Ok(TypeEnum::TraitInstance(i)) => i.instance_of.is_generic(db),
+            Ok(
+                TypeEnum::TypeParameter(_)
+                | TypeEnum::RigidTypeParameter(_)
+                | TypeEnum::AtomicTypeParameter(_),
+            ) => true,
+            Ok(TypeEnum::Closure(i)) => i.is_generic(db),
+            _ => false,
         }
     }
 }

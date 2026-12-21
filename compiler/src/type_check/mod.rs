@@ -875,7 +875,7 @@ impl<'a> CheckTypeSignature<'a> {
             )
             .with_left_as_rigid();
 
-            if !TypeChecker::new(self.db())
+            if !TypeChecker::new(self.db_mut())
                 .check_type_argument(arg, exp, &mut env)
             {
                 self.state.diagnostics.error(
