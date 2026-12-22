@@ -354,7 +354,7 @@ call arguments:
         }
 
         let key = ClosureKey {
-            moving: old.is_moving(self.db),
+            moving: old.capture_by_move(self.db),
             arguments: old
                 .arguments(self.db)
                 .into_iter()

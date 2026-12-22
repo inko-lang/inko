@@ -787,6 +787,7 @@ fn {}
 fn (a, b) {}
 fn (a: Int, b: Int) {}
 fn (a, b) -> ReturnType {}
+fn move (a) {} # A closure that captures variables by moving them
 ```
 
 ## Tuples and grouping

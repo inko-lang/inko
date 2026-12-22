@@ -1,0 +1,21 @@
+type Thing {}
+
+fn moving(fun: fn move) {}
+
+fn example1(thing: Thing) {
+  moving(fn { thing.test })
+}
+
+fn example2(thing: Thing) {
+  moving(fn move { thing.test })
+}
+
+fn example3 {
+  let a = fn {}
+
+  moving(a)
+}
+
+# moving_closures_with_captures.inko:6:15 error(invalid-symbol): the method 'test' isn't defined for type 'mut Thing'
+# moving_closures_with_captures.inko:10:20 error(invalid-symbol): the method 'test' isn't defined for type 'Thing'
+# moving_closures_with_captures.inko:16:10 error(invalid-type): expected a value of type 'fn move', found 'fn'

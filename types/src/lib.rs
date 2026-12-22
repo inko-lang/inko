@@ -145,6 +145,9 @@ const METHODS_LIMIT: usize = (u32::MAX - 1) as usize;
 /// instead of the symbol.
 pub const IMPORT_MODULE_ITSELF_NAME: &str = "self";
 
+/// The special name to use for types generated for closures.
+pub const CLOSURE_TYPE_NAME: &str = "<closure>";
+
 /// The maximum nesting to allow when verifying types.
 const MAX_VERIFY_DEPTH: usize = 64;
 
@@ -1679,12 +1682,16 @@ impl Storage {
 }
 
 #[derive(Clone, Copy, Eq, PartialEq, Debug)]
+#[repr(u8)]
 pub enum TypeKind {
     /// The type is an async type, aka a process.
     Async,
 
     /// The type is a closure.
     Closure,
+
+    /// The type is a moving closure.
+    MovingClosure,
 
     /// The type is an enumeration.
     Enum,
@@ -1719,7 +1726,7 @@ impl TypeKind {
     }
 
     pub fn is_closure(self) -> bool {
-        matches!(self, TypeKind::Closure)
+        matches!(self, TypeKind::Closure | TypeKind::MovingClosure)
     }
 
     pub fn is_module(self) -> bool {
@@ -4494,6 +4501,10 @@ impl ConstantId {
 /// method or type.
 #[derive(Clone)]
 pub struct Closure {
+    /// If captures variables are moved into or borrowed by the closure.
+    capture_by_move: bool,
+
+    /// If calling a closure moves it (i.e. it's a one-shot closure).
     moving: bool,
 
     /// The variables captured by this closure, and the types the variables are
@@ -4510,8 +4521,8 @@ pub struct Closure {
 }
 
 impl Closure {
-    pub fn alloc(db: &mut Database, moving: bool) -> ClosureId {
-        let closure = Closure::new(moving);
+    pub fn alloc(db: &mut Database, capture_by_move: bool) -> ClosureId {
+        let closure = Closure::new(capture_by_move);
 
         Self::add(db, closure)
     }
@@ -4523,9 +4534,10 @@ impl Closure {
         ClosureId(id)
     }
 
-    fn new(moving: bool) -> Self {
+    fn new(capture_by_move: bool) -> Self {
         Self {
-            moving,
+            capture_by_move,
+            moving: false,
             captured_self_type: None,
             captured: IndexSet::new(),
             arguments: Arguments::new(),
@@ -4571,8 +4583,16 @@ impl ClosureId {
         closure.arguments.new_argument(name, value_type, var);
     }
 
+    pub fn capture_by_move(self, db: &Database) -> bool {
+        self.get(db).capture_by_move
+    }
+
     pub fn is_moving(self, db: &Database) -> bool {
         self.get(db).moving
+    }
+
+    pub fn set_moving(self, db: &mut Database) {
+        self.get_mut(db).moving = true;
     }
 
     pub fn set_captured_self_type(
@@ -4627,8 +4647,9 @@ impl ClosureId {
         db: &mut Database,
     ) -> ClosureId {
         let src = self.get(db);
-        let new = Closure::new(src.moving);
+        let mut new = Closure::new(src.capture_by_move);
 
+        new.moving = src.moving;
         Closure::add(db, new)
     }
 

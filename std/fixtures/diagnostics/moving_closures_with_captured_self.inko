@@ -1,0 +1,26 @@
+fn moving(fun: fn move) {}
+
+fn normal(fun: fn) {}
+
+type Example {
+  fn move example1 {
+    moving(fn { self.test })
+  }
+
+  fn move example2 {
+    moving(fn move { self.test })
+  }
+
+  fn move example3 {
+    normal(fn { self.test })
+  }
+
+  fn move example4 {
+    normal(fn move { self.test })
+  }
+}
+
+# moving_closures_with_captured_self.inko:7:17 error(invalid-symbol): the method 'test' isn't defined for type 'mut Example'
+# moving_closures_with_captured_self.inko:11:22 error(invalid-symbol): the method 'test' isn't defined for type 'Example'
+# moving_closures_with_captured_self.inko:15:17 error(invalid-symbol): the method 'test' isn't defined for type 'mut Example'
+# moving_closures_with_captured_self.inko:19:22 error(invalid-symbol): the method 'test' isn't defined for type 'mut Example'

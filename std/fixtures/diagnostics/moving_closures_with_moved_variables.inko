@@ -1,0 +1,12 @@
+type Thing {}
+
+fn moving(fun: fn move) {}
+
+fn example1(a: Thing) {
+  moving(fn move {
+    let _b = a
+    let _c = a
+  })
+}
+
+# moving_closures_with_moved_variables.inko:8:14 error(moved): 'a' can't be used as it has been moved

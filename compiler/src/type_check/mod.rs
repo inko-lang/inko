@@ -546,6 +546,10 @@ impl<'a> DefineTypeSignature<'a> {
     ) -> TypeRef {
         let block = Closure::alloc(self.db_mut(), false);
 
+        if node.moving {
+            block.set_moving(self.db_mut());
+        }
+
         for arg_node in &mut node.arguments {
             let typ = self.define_type(arg_node);
 
@@ -1433,6 +1437,7 @@ mod tests {
         let self_type = TypeEnum::TypeInstance(TypeInstance::new(int));
         let module = module_type(&mut state, "foo");
         let mut node = hir::Type::Closure(Box::new(hir::ClosureType {
+            moving: false,
             arguments: Vec::new(),
             return_type: None,
             location: cols(1, 1),

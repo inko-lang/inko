@@ -2601,6 +2601,10 @@ impl Document {
             vec![Node::Literal("fn")]
         };
 
+        if node.moving {
+            closure.push(Node::Literal(" move"));
+        }
+
         if let Some(nodes) = node.arguments.filter(|v| !v.values.is_empty()) {
             let gid = self.new_group_id();
             let vals = self.list(nodes.values, gid, |s, n| s.type_reference(n));

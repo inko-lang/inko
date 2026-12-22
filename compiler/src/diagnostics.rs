@@ -1324,6 +1324,25 @@ impl Diagnostics {
         );
     }
 
+    pub(crate) fn moving_method_non_owned_receiver(
+        &mut self,
+        name: &str,
+        receiver: &str,
+        file: PathBuf,
+        location: Location,
+    ) {
+        self.error(
+            DiagnosticId::InvalidCall,
+            format!(
+                "the method '{}' takes ownership of its receiver, \
+                but '{}' isn't an owned value",
+                name, receiver,
+            ),
+            file,
+            location,
+        );
+    }
+
     pub(crate) fn iter(&self) -> impl Iterator<Item = &Diagnostic> {
         self.values.iter()
     }

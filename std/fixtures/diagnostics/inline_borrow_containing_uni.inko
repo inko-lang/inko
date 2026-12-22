@@ -85,9 +85,9 @@ fn example10(value: C[uni A]) {
 # inline_borrow_containing_uni.inko:8:5 error(invalid-type): the type of this expression ('ref B') is invalid because it is or contains a borrow of a 'uni T' value
 # inline_borrow_containing_uni.inko:12:5 error(invalid-type): the type of this expression ('fn -> ref B') is invalid because it is or contains a borrow of a 'uni T' value
 # inline_borrow_containing_uni.inko:12:10 error(invalid-type): the type of this expression ('ref B') is invalid because it is or contains a borrow of a 'uni T' value
-# inline_borrow_containing_uni.inko:13:5 error(invalid-type): the type of this expression ('fn -> Nil') is invalid because it is or contains a borrow of a 'uni T' value
+# inline_borrow_containing_uni.inko:13:5 error(invalid-type): the type of this expression ('fn') is invalid because it is or contains a borrow of a 'uni T' value
 # inline_borrow_containing_uni.inko:13:10 error(invalid-type): the type of this expression ('ref B') is invalid because it is or contains a borrow of a 'uni T' value
-# inline_borrow_containing_uni.inko:14:5 error(invalid-type): the type of this expression ('fn -> Nil') is invalid because it is or contains a borrow of a 'uni T' value
+# inline_borrow_containing_uni.inko:14:5 error(invalid-type): the type of this expression ('fn') is invalid because it is or contains a borrow of a 'uni T' value
 # inline_borrow_containing_uni.inko:41:3 error(invalid-type): the type of this expression ('ref B') is invalid because it is or contains a borrow of a 'uni T' value
 # inline_borrow_containing_uni.inko:42:3 error(invalid-type): the type of this expression ('mut B') is invalid because it is or contains a borrow of a 'uni T' value
 # inline_borrow_containing_uni.inko:46:3 error(invalid-type): the type of this expression ('ref C[uni A]') is invalid because it is or contains a borrow of a 'uni T' value
@@ -95,6 +95,6 @@ fn example10(value: C[uni A]) {
 # inline_borrow_containing_uni.inko:55:3 error(invalid-type): the type of this expression ('ref C[uni A]') is invalid because it is or contains a borrow of a 'uni T' value
 # inline_borrow_containing_uni.inko:59:3 error(invalid-type): the type of this expression ('ref C[uni A]') is invalid because it is or contains a borrow of a 'uni T' value
 # inline_borrow_containing_uni.inko:62:13 error(invalid-type): the type of this expression ('ref C[uni A]') is invalid because it is or contains a borrow of a 'uni T' value
-# inline_borrow_containing_uni.inko:65:3 error(invalid-type): the type of this expression ('fn -> Nil') is invalid because it is or contains a borrow of a 'uni T' value
+# inline_borrow_containing_uni.inko:65:3 error(invalid-type): the type of this expression ('fn') is invalid because it is or contains a borrow of a 'uni T' value
 # inline_borrow_containing_uni.inko:66:5 error(invalid-type): the type of this expression ('mut C[uni A]') is invalid because it is or contains a borrow of a 'uni T' value
 # inline_borrow_containing_uni.inko:79:5 error(invalid-type): the type of this expression ('mut C[uni A]') is invalid because it is or contains a borrow of a 'uni T' value

@@ -38,6 +38,7 @@ use std::fs::{create_dir_all, write};
 use std::path::MAIN_SEPARATOR_STR;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use types::CLOSURE_TYPE_NAME;
 use types::module_name::{ModuleName, SEPARATOR};
 
 fn measure<R, F: FnOnce() -> R>(time: &mut Duration, func: F) -> R {
@@ -79,10 +80,11 @@ pub(crate) fn module_debug_path(module: &ModuleName) -> PathBuf {
     // prevent naming conflicts. This can result in very long file names,
     // possibly longer than the file system allows. To prevent that from
     // becoming a problem, we hash the type names if they're present.
-    if let Some((head, tail)) = name.split_once("<closure>") {
+    if let Some((head, tail)) = name.split_once(CLOSURE_TYPE_NAME) {
         PathBuf::from(format!(
-            "{}<closure>{}",
+            "{}{}{}",
             head.replace(SEPARATOR, MAIN_SEPARATOR_STR),
+            CLOSURE_TYPE_NAME,
             hash(tail.as_bytes()),
         ))
     } else if let Some((head, tail)) = name.split_once('#') {

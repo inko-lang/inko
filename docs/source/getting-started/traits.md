@@ -180,7 +180,7 @@ limitations:
   typed as a trait)
 - Closures can't capture `self` if it's a borrow (`ref Self` or `mut Self`),
   only if it's an owned value (`Self`), and only by moving the value into the
-  closure using an `fn move` closure
+  closure using an `fn move` closure literal
 
 `Self` can also be used in the signature of trait methods, in which case it acts
 as a placeholder for the type that implements the trait. For example,

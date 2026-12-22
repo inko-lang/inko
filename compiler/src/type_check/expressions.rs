@@ -459,17 +459,12 @@ impl MethodCall {
         let rec = self.receiver;
 
         if self.method.is_moving(&state.db) && !rec.allow_moving(&state.db) {
-            state.diagnostics.error(
-                DiagnosticId::InvalidCall,
-                format!(
-                    "the method '{}' takes ownership of its receiver, \
-                    but '{}' isn't an owned value",
-                    name,
-                    format_type_with_arguments(
-                        &state.db,
-                        &self.type_arguments,
-                        rec
-                    )
+            state.diagnostics.moving_method_non_owned_receiver(
+                name,
+                &format_type_with_arguments(
+                    &state.db,
+                    &self.type_arguments,
+                    rec,
                 ),
                 self.module.file(&state.db),
                 location,
@@ -2517,13 +2512,23 @@ impl<'a> CheckMethodBody<'a> {
         expected: Option<ExpectedClosure>,
         scope: &mut LexicalScope,
     ) -> TypeRef {
-        let moving = node.moving
-            || expected.as_ref().is_some_and(|e| e.id.is_moving(self.db()));
+        let cap_by_mov = node.moving
+            || expected
+                .as_ref()
+                .is_some_and(|e| e.id.capture_by_move(self.db()));
+        let moving =
+            expected.as_ref().map_or(false, |v| v.id.is_moving(self.db()));
+        let closure = Closure::alloc(self.db_mut(), cap_by_mov);
 
-        let closure = Closure::alloc(self.db_mut(), moving);
+        if moving {
+            closure.set_moving(self.db_mut());
+        }
+
         let bounds = self.bounds;
         let surrounding_type =
-            if scope.surrounding_type.is_owned_or_uni(self.db()) {
+            if scope.surrounding_type.is_owned_or_uni(self.db())
+                && !(cap_by_mov && moving)
+            {
                 scope.surrounding_type.as_mut(self.db())
             } else {
                 scope.surrounding_type
@@ -3760,6 +3765,15 @@ impl<'a> CheckMethodBody<'a> {
             return TypeRef::Error;
         }
 
+        if closure.is_moving(self.db()) && !receiver.allow_moving(self.db()) {
+            self.state.diagnostics.moving_method_non_owned_receiver(
+                CALL_METHOD,
+                &format_type(self.db(), receiver),
+                self.file(),
+                node.location,
+            );
+        }
+
         let num_given = node.arguments.len();
         let num_exp = closure.number_of_arguments(self.db());
 
@@ -4959,10 +4973,10 @@ impl<'a> CheckMethodBody<'a> {
                     //    in the captured closure being dropped prematurely,
                     //    unless one explicitly uses `fn move`.
                     // 2. Closure borrows can't be persisted.
-                    let moving = closure.is_moving(self.db())
+                    let cap_by_mov = closure.capture_by_move(self.db())
                         || capture_as.is_closure(self.db());
 
-                    if !expose_as.allow_capturing(self.db(), moving) {
+                    if !expose_as.allow_capturing(self.db(), cap_by_mov) {
                         self.state.diagnostics.error(
                             DiagnosticId::InvalidSymbol,
                             format!(
@@ -4977,11 +4991,21 @@ impl<'a> CheckMethodBody<'a> {
                     }
 
                     // The outer-most closure may capture the value as an owned
-                    // value, if the closure is a moving closure. For nested
-                    // closures the capture type is always a reference.
+                    // value, if the closure is a capture-by-move closure. For
+                    // nested closures the capture type is always a reference.
                     if captured {
                         capture_as = expose_as;
-                    } else if moving && capture_as.is_uni_value(self.db()) {
+                    } else if closure.is_moving(self.db()) {
+                        if !cap_by_mov {
+                            capture_as =
+                                capture_as.as_captured_variable(self.db());
+                        }
+
+                        // For moving/one-shot closures we expose the variable
+                        // types as-is as they are moved out of the closure upon
+                        // it being called.
+                        expose_as = capture_as;
+                    } else if cap_by_mov && capture_as.is_uni_value(self.db()) {
                         // When an `fn move` captures a `uni T`, we capture it
                         // as-is but expose it as `mut T`, making it easier to
                         // work with the value. This is safe because:
@@ -4997,7 +5021,7 @@ impl<'a> CheckMethodBody<'a> {
                         expose_as =
                             capture_as.as_owned(self.db()).as_mut(self.db());
                     } else {
-                        if !moving {
+                        if !cap_by_mov {
                             capture_as =
                                 capture_as.as_captured_variable(self.db());
                         }
@@ -5013,7 +5037,7 @@ impl<'a> CheckMethodBody<'a> {
                     // captured values, not the values themselves. We can't
                     // assign such captures a new value, as the value referred
                     // to (in most cases at least) wouldn't outlive the closure.
-                    allow_assignment = moving;
+                    allow_assignment = cap_by_mov;
                 }
                 _ => {}
             }

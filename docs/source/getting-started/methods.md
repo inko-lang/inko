@@ -404,3 +404,84 @@ to be exposed as borrows. The ability to define closures that can only be called
 once (and thus allow moving captured variables out of closures) is something
 that [we looked into in past](https://codeberg.org/inko-lang/inko/issues/347),
 but support for this isn't planned for the foreseeable future.
+
+### Moving closures
+
+A closure created using `fn` or `fn move` doesn't consume itself upon calling
+the `call` method, similar to `fn` and `fn mut` instance methods. As such,
+captured variables can't be moved out of such closures.
+
+Similar to `fn move` instance methods, Inko supports moving closures which _do_
+allow variables to be moved out of the closure. There's no syntax for explicitly
+creating such closures, instead such closures are created through type inference
+by setting expected closure _type_ to `fn move`. For example:
+
+```inko
+fn normal(fun: fn) {
+  fun.call
+}
+
+fn moving(fun: fn move) {
+  fun.call
+}
+
+normal(fn { })
+moving(fn { })
+```
+
+::: note
+The reason for a lack of dedicated syntax for creating moving closure literals
+is that for closure literals we already use `fn move` to capture by moving, and
+we don't want to introduce an extra keyword (e.g. `fn once`) _just_ to define a
+moving closure.
+:::
+
+In this example the `normal` method defines a `fun` argument that expects a
+regular non-moving closure. The `moving` method instead defines a `fun` argument
+that expects a _moving_ closure. This means that the closure passed to `moving`
+_can_ move captured variables out of itself.
+
+For moving closures the capture semantics remain the same as for regular
+closures. That is, they capture by borrowing by default. This means that in most
+cases you'll also want to use an `fn move` closure _literal_ so that it takes
+over ownership of the captured data:
+
+```inko
+fn moving(fun: fn move) {
+  fun.call
+}
+
+let a = [10]
+let b = [20]
+
+moving(fn {
+  a # => mut Array[Int], because it's captured by borrowing
+})
+
+moving(fn move {
+  a # => Array[Int], because it's captured by moving/taking ownership
+})
+```
+
+Moving closures are useful when creating DSLs used for generating data or when
+you need to introduce some sort of temporary scope-like context that is passed
+additional data. For example, using the `std.html` module it allows you to
+generate HTML like so:
+
+```inko
+import std.html (Html)
+import std.stdio (Stdout)
+
+type async Main {
+  fn async main {
+    let doc = Html.new
+    let nums = [10, 20, 30]
+
+    doc.ul.then(fn move (ul) {
+      for num in nums { ul.li.text(num.to_string) }
+    })
+
+    Stdout.new.print(doc.to_string)
+  }
+}
+```

@@ -19,8 +19,8 @@ use types::module_name::ModuleName;
 use types::{
     self, ARRAY_MODULE, ARRAY_READ, ARRAY_SIZE, ARRAY_SLICE_TYPE,
     ASYNC_DROPPER_METHOD, BOOL_ID, BYTE_ARRAY_READ, BYTE_ARRAY_TYPE,
-    BYTES_MODULE, Block as _, ConstantId, DROPPER_METHOD, ENUM_TAG_INDEX,
-    EQUALS_METHOD, FieldId, INLINE_ARRAY_DECREMENT_METHOD,
+    BYTES_MODULE, Block as _, CLOSURE_TYPE_NAME, ConstantId, DROPPER_METHOD,
+    ENUM_TAG_INDEX, EQUALS_METHOD, FieldId, INLINE_ARRAY_DECREMENT_METHOD,
     INLINE_ARRAY_INCREMENT_METHOD, INT_ID, Inline, MethodId, ModuleId,
     OPTION_NONE, OPTION_SOME, RESULT_ERROR, RESULT_MODULE, RESULT_OK,
     RESULT_TYPE, STRING_ID, Symbol, TypeArguments, TypeBounds, TypeId, TypeRef,
@@ -2138,20 +2138,33 @@ impl<'a> LowerMethod<'a> {
                 self.verify_type(info.returns, node.location);
 
                 let returns = info.returns;
-                let rec = self.expression(node.receiver.unwrap());
-                let mut args = Vec::new();
+                let mut rec = self.expression(node.receiver.unwrap());
+                let moving = info.id.is_moving(self.db());
+
+                if moving {
+                    rec = self.receiver_for_moving_method(rec, node.location);
+                }
+
+                self.pin_register(rec);
+                rec = self
+                    .borrow_receiver_if_mutable_field(rec, true, moving, loc);
+
+                let mut args = Vec::with_capacity(node.arguments.len());
 
                 for arg in node.arguments.into_iter() {
-                    if let hir::Argument::Positional(n) = arg {
+                    let hir::Argument::Positional(n) = arg else { continue };
+
+                    self.pinned_registers_scope(|this| {
                         let exp = n.expected_type;
 
-                        args.push(self.input_expression(n.value, Some(exp)));
-                    }
+                        args.push(this.input_expression(n.value, Some(exp)));
+                    });
                 }
 
                 let res = self.new_register(returns);
 
                 self.current_block_mut().call_closure(res, rec, args, loc);
+                self.scope.pinned.clear();
                 self.after_call(returns);
                 res
             }
@@ -2273,32 +2286,12 @@ impl<'a> LowerMethod<'a> {
         }
 
         self.pin_register(rec);
-
-        // If the method is called on a mutable field directly, the call may
-        // end up invalidating that field's value _before_ returning (e.g.
-        // by assigning it a new value).
-        //
-        // To prevent this from happening we have to explicitly borrow the
-        // receiver first.
-        if let RegisterKind::Field(id, _) = self.register_kind(rec)
-            && !moving
-            && id.is_mutable(self.db())
-        {
-            // The method may be called on a field that is typed as an owned
-            // value (e.g. when we're inside a moving method), so we need to
-            // make sure the register type is always a borrow.
-            let typ = self.register_type(rec);
-            let typ = if info.id.is_mutable(self.db()) {
-                typ.as_mut(self.db())
-            } else {
-                typ.as_ref(self.db())
-            };
-
-            let reg = self.new_register(typ);
-
-            self.current_block_mut().borrow(reg, rec, ins_loc);
-            rec = reg;
-        }
+        rec = self.borrow_receiver_if_mutable_field(
+            rec,
+            info.id.is_mutable(self.db()),
+            moving,
+            ins_loc,
+        );
 
         // Argument registers must be defined _before_ the return register,
         // ensuring we drop them _after_ dropping the return (i.e in
@@ -4131,30 +4124,38 @@ impl<'a> LowerMethod<'a> {
 
         let module = self.module;
         let closure_id = node.closure_id.unwrap();
-        let moving = closure_id.is_moving(self.db());
+        let cap_by_mov = closure_id.capture_by_move(self.db());
         let loc = node.location;
+        let moving = closure_id.is_moving(self.db());
+        let (tkind, mkind) = if moving {
+            (types::TypeKind::MovingClosure, types::MethodKind::Moving)
+        } else {
+            (types::TypeKind::Closure, types::MethodKind::Mutable)
+        };
         let tid = types::Type::alloc(
             self.db_mut(),
-            "<closure>".to_string(),
-            types::TypeKind::Closure,
+            CLOSURE_TYPE_NAME.to_string(),
+            tkind,
             types::Visibility::Private,
             module,
             loc,
         );
-
         let method_id = types::Method::alloc(
             self.db_mut(),
             module,
             loc,
             types::CALL_METHOD.to_string(),
             types::Visibility::Public,
-            types::MethodKind::Mutable,
+            mkind,
         );
 
         let gen_type_ins =
             types::TypeEnum::TypeInstance(types::TypeInstance::new(tid));
-
-        let call_rec_type = TypeRef::Mut(gen_type_ins);
+        let call_rec_type = if moving {
+            TypeRef::Owned(gen_type_ins)
+        } else {
+            TypeRef::Mut(gen_type_ins)
+        };
         let returns = closure_id.return_type(self.db());
 
         method_id.set_receiver(self.db_mut(), call_rec_type);
@@ -4191,11 +4192,15 @@ impl<'a> LowerMethod<'a> {
 
         if let Some(mut captured_as) = closure_id.captured_self_type(self.db())
         {
-            if !moving && captured_as.is_owned_or_uni(self.db()) {
+            if !cap_by_mov && captured_as.is_owned_or_uni(self.db()) {
                 captured_as = captured_as.as_mut(self.db());
             }
 
-            let exposed_as = if captured_as.is_owned_or_uni(self.db()) {
+            // For moving closures that capture by moving, owned or unique
+            // `self` references are kept as-is.
+            let exposed_as = if captured_as.is_owned_or_uni(self.db())
+                && !(cap_by_mov && moving)
+            {
                 captured_as.as_mut(self.db())
             } else {
                 captured_as
@@ -4349,7 +4354,12 @@ impl<'a> LowerMethod<'a> {
             let &field = self.variable_fields.get(&id).unwrap();
             let mut reg = *self.field_mapping.get(&field).unwrap();
 
-            if as_receiver {
+            // For non-moving closures we generate new registers when referring
+            // to a captured variarble. For moving closures we _don't_ so we can
+            // correctly track their state (e.g. whether they are moved or not).
+            if as_receiver
+                && !self.register_type(reg).is_owned_or_uni(self.db())
+            {
                 reg = self.new_field_as_receiver(field, reg);
             }
 
@@ -4583,6 +4593,42 @@ impl<'a> LowerMethod<'a> {
         }
 
         register
+    }
+
+    fn borrow_receiver_if_mutable_field(
+        &mut self,
+        register: RegisterId,
+        mutable: bool,
+        moving: bool,
+        location: InstructionLocation,
+    ) -> RegisterId {
+        // If the method is called on a mutable field directly, the call may end
+        // up invalidating that field's value _before_ returning (e.g. by
+        // assigning it a new value).
+        //
+        // To prevent this from happening we have to explicitly borrow the
+        // receiver first.
+        if let RegisterKind::Field(id, _) = self.register_kind(register)
+            && !moving
+            && id.is_mutable(self.db())
+        {
+            // The method may be called on a field that is typed as an owned
+            // value (e.g. when we're inside a moving method), so we need to
+            // make sure the register type is always a borrow.
+            let typ = self.register_type(register);
+            let typ = if mutable {
+                typ.as_mut(self.db())
+            } else {
+                typ.as_ref(self.db())
+            };
+
+            let reg = self.new_register(typ);
+
+            self.current_block_mut().borrow(reg, register, location);
+            reg
+        } else {
+            register
+        }
     }
 
     fn input_register(

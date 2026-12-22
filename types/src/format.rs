@@ -243,7 +243,7 @@ impl<'a> TypeFormatter<'a> {
         match typ {
             TypeRef::Placeholder(id) if id.value(self.db).is_none() => {}
             TypeRef::Unknown => {}
-            _ if typ == TypeRef::nil() => {}
+            _ if typ.is_nil(self.db) => {}
             _ => {
                 self.write(" -> ");
                 typ.format_type(self);
@@ -1139,6 +1139,56 @@ mod tests {
             Location::default(),
         );
         let block = Closure::alloc(&mut db, true);
+
+        let ins_a =
+            TypeRef::Owned(TypeEnum::TypeInstance(TypeInstance::new(type_a)));
+
+        let ins_b =
+            TypeRef::Owned(TypeEnum::TypeInstance(TypeInstance::new(type_b)));
+
+        let ins_d =
+            TypeRef::Owned(TypeEnum::TypeInstance(TypeInstance::new(type_d)));
+
+        block.new_argument(&mut db, "a".to_string(), ins_a, ins_a, loc);
+        block.new_argument(&mut db, "b".to_string(), ins_b, ins_b, loc);
+        block.set_return_type(&mut db, ins_d);
+
+        let block_ins = TypeEnum::Closure(block);
+
+        assert_eq!(format_type(&db, block_ins), "fn (A, B) -> D");
+    }
+
+    #[test]
+    fn test_type_id_format_type_with_moving_closure() {
+        let mut db = Database::new();
+        let loc = Location::default();
+        let type_a = Type::alloc(
+            &mut db,
+            "A".to_string(),
+            TypeKind::Regular,
+            Visibility::Private,
+            ModuleId(0),
+            Location::default(),
+        );
+        let type_b = Type::alloc(
+            &mut db,
+            "B".to_string(),
+            TypeKind::Regular,
+            Visibility::Private,
+            ModuleId(0),
+            Location::default(),
+        );
+        let type_d = Type::alloc(
+            &mut db,
+            "D".to_string(),
+            TypeKind::Regular,
+            Visibility::Private,
+            ModuleId(0),
+            Location::default(),
+        );
+        let block = Closure::alloc(&mut db, false);
+
+        block.set_moving(&mut db);
 
         let ins_a =
             TypeRef::Owned(TypeEnum::TypeInstance(TypeInstance::new(type_a)));

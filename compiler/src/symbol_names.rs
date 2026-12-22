@@ -60,7 +60,7 @@ pub(crate) fn format_type_enum(db: &Database, typ: TypeEnum, buf: &mut String) {
             }
 
             match t.return_type(db) {
-                ret if ret == TypeRef::nil() => {}
+                ret if ret.is_nil(db) => {}
                 ret => {
                     buf.push_str(" -> ");
                     format_type(db, ret, buf)
@@ -333,9 +333,9 @@ mod tests {
     use location::Location;
     use types::module_name::ModuleName;
     use types::{
-        Closure, ClosureId, Method, MethodKind, Module, Trait, TraitInstance,
-        Type, TypeInstance, TypeKind, TypeParameter, TypeParameterId,
-        Visibility,
+        CLOSURE_TYPE_NAME, Closure, ClosureId, Method, MethodKind, Module,
+        Trait, TraitInstance, Type, TypeInstance, TypeKind, TypeParameter,
+        TypeParameterId, Visibility,
     };
 
     fn name(db: &Database, typ: TypeRef) -> String {
@@ -388,6 +388,7 @@ mod tests {
         let par2 = TypeParameter::alloc(&mut db, "T2".to_string());
         let fn_norm = Closure::alloc(&mut db, false);
         let fn_move = Closure::alloc(&mut db, true);
+        let fn_moving = Closure::alloc(&mut db, true);
         let fn_typ = Type::alloc(
             &mut db,
             "Closure123".to_string(),
@@ -420,6 +421,15 @@ mod tests {
             loc,
         );
         fn_move.set_return_type(&mut db, TypeRef::nil());
+        fn_moving.new_argument(
+            &mut db,
+            "a".to_string(),
+            TypeRef::int(),
+            TypeRef::int(),
+            loc,
+        );
+        fn_moving.set_return_type(&mut db, TypeRef::nil());
+        fn_moving.set_moving(&mut db);
         TypeId::string().set_module(&mut db, str_mod);
         cls1.set_type_arguments(
             &mut db,
@@ -490,8 +500,9 @@ mod tests {
             name(&db, TypeRef::Owned(closure(fn_norm))),
             "fn (i64, f64) -> std.string.String"
         );
+        assert_eq!(name(&db, TypeRef::Owned(closure(fn_move))), "fn (i64)");
         assert_eq!(
-            name(&db, TypeRef::Owned(closure(fn_move))),
+            name(&db, TypeRef::Owned(closure(fn_moving))),
             "fn move (i64)"
         );
         assert_eq!(
@@ -572,7 +583,7 @@ mod tests {
         let loc = Location::new(&(1..=1), &(10..=10));
         let typ = Type::alloc(
             &mut db,
-            "Closure123".to_string(),
+            CLOSURE_TYPE_NAME.to_string(),
             TypeKind::Closure,
             vis,
             mid,
@@ -596,7 +607,47 @@ mod tests {
 
         assert_eq!(
             mangled_method_name(&db, meth),
-            "_IMC_std.int.Closure123(std.int.Int,1,10).call"
+            "_IMC_std.int.<closure>(std.int.Int,1,10).call"
+        );
+    }
+
+    #[test]
+    fn test_mangled_method_name_with_moving_closure() {
+        let mut db = Database::new();
+        let mid = Module::alloc(
+            &mut db,
+            ModuleName::new("std.int"),
+            "int.inko".into(),
+        );
+        let vis = Visibility::Public;
+        let loc = Location::new(&(1..=1), &(10..=10));
+        let typ = Type::alloc(
+            &mut db,
+            CLOSURE_TYPE_NAME.to_string(),
+            TypeKind::MovingClosure,
+            vis,
+            mid,
+            loc,
+        );
+        let meth = Method::alloc(
+            &mut db,
+            mid,
+            loc,
+            "call".to_string(),
+            vis,
+            MethodKind::Instance,
+        );
+
+        typ.set_module(&mut db, mid);
+        typ.set_self_type_for_closure(
+            &mut db,
+            TypeEnum::TypeInstance(TypeInstance::new(TypeId::int())).into(),
+        );
+        meth.set_receiver(&mut db, TypeRef::Owned(instance(typ)));
+
+        assert_eq!(
+            mangled_method_name(&db, meth),
+            "_IMC_std.int.<closure>(std.int.Int,1,10).call"
         );
     }
 

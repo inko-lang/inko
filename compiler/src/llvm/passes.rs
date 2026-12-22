@@ -205,8 +205,12 @@ fn check_object_cache(
         // If the storage of a type changes (e.g. it goes from heap to inline),
         // we also need to flush the cache as we may need to include newly
         // generated methods (e.g. those used for borrowing inline types).
+        //
+        // For closures the type kind may change from a regular closure to a
+        // moving closure, which we should also take into account.
         for id in &module.types {
             hasher.update(&(id.storage(&state.db) as u8).to_le_bytes());
+            hasher.update(&(id.kind(&state.db) as u8).to_le_bytes());
         }
 
         // We include the list of inlined methods in the hash such that if this

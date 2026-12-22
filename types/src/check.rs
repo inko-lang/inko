@@ -914,7 +914,8 @@ impl<'a> TypeChecker<'a> {
                         env,
                         rules,
                         false,
-                    );
+                    ) && lhs.is_moving(self.db)
+                        == rhs.is_moving(self.db);
 
                     // We _don't_ short-circut so that we can still infer the
                     // return type and produce more meaningful type errors (e.g.
@@ -2728,6 +2729,25 @@ mod tests {
         fun2.set_return_type(&mut db, TypeRef::int());
 
         check_ok(&mut db, owned(closure(fun1)), owned(closure(fun2)));
+    }
+
+    #[test]
+    fn test_moving_closures() {
+        let mut db = Database::new();
+        let fun1 = Closure::alloc(&mut db, false);
+        let fun2 = Closure::alloc(&mut db, false);
+        let fun3 = Closure::alloc(&mut db, false);
+
+        fun1.set_moving(&mut db);
+        fun1.set_return_type(&mut db, TypeRef::int());
+        fun2.set_moving(&mut db);
+        fun2.set_return_type(&mut db, TypeRef::int());
+        fun3.set_return_type(&mut db, TypeRef::int());
+
+        check_ok(&mut db, owned(closure(fun1)), owned(closure(fun2)));
+        check_ok(&mut db, owned(closure(fun2)), owned(closure(fun1)));
+        check_err(&mut db, owned(closure(fun1)), owned(closure(fun3)));
+        check_err(&mut db, owned(closure(fun3)), owned(closure(fun1)));
     }
 
     #[test]

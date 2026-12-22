@@ -1,0 +1,6 @@
+fn example(fun: fn move) {
+  fun.call
+  fun.call
+}
+
+# moving_closures_called_multiple_times.inko:3:3 error(moved): 'fun' can't be used as it has been moved
