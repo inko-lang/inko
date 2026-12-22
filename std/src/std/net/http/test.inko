@@ -136,7 +136,7 @@ fn format_body(buf: mut ByteArray, body: ref Body) {
   buf.append('\n\n')
 
   match body {
-    case None -> {}
+    case None or Any -> {}
     case String(v) -> buf.append(v)
     case Bytes(v) -> buf.append(v)
   }
@@ -539,12 +539,14 @@ impl Drop for RunningServer {
 
 type inline enum Body {
   case None
+  case Any
   case String(String)
   case Bytes(ByteArray)
 
   fn size -> Int {
     match self {
       case None -> 0
+      case Any -> 0
       case String(v) -> v.size
       case Bytes(v) -> v.size
     }
@@ -555,6 +557,7 @@ impl Clone for Body {
   fn pub clone -> Self {
     match self {
       case None -> Body.None
+      case Any -> Body.Any
       case String(v) -> Body.String(v)
       case Bytes(v) -> Body.Bytes(v.clone)
     }
@@ -653,6 +656,7 @@ type Matcher {
     }
 
     match @body {
+      case Any -> true
       case None -> {
         body.empty? and request.headers.get(Header.content_length).error?
       }
@@ -943,6 +947,35 @@ type pub inline Mock {
   # ```
   fn pub move string(body: String) -> Self {
     @body = recover Body.String(body)
+    self
+  }
+
+  # Sets the expected body to any possible value, meaning it matches against
+  # any body (a missing one, an empty one, or one with a value).
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.net.http.server (Response)
+  # import std.net.http.test (Server)
+  # import std.test (Tests)
+  #
+  # type async Main {
+  #   fn async main {
+  #     let tests = Tests.new
+  #
+  #     tests.test('Example test', fn (t) {
+  #       let _server = Server.new(t, fn (srv) {
+  #         srv.get('/').any_body.then(fn { Response.new.string('hello') })
+  #       })
+  #     })
+  #
+  #     tests.run
+  #   }
+  # }
+  # ```
+  fn pub move any_body -> Self {
+    @body = recover Body.Any
     self
   }
 
@@ -1687,7 +1720,7 @@ type pub inline RequestBuilder {
       SocketAddress(ip: IpAddress.v4(192, 0, 2, 0), port: 80),
     )
     let body = match @body {
-      case None -> {
+      case None or Any -> {
         RawBody.bounded(HttpReader.new(Buffer.new('')), size: 0, limit: 0)
       }
       case String(v) -> {

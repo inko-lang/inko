@@ -67,7 +67,7 @@ fn pub tests(t: mut Tests) {
     t.equal(buf.to_string, '\nhost: foo\naccept: bar')
   })
 
-  t.test('formart_body', fn (t) {
+  t.test('format_body', fn (t) {
     let buf = ByteArray.new
 
     format_body(buf, Body.String(''))
@@ -136,6 +136,32 @@ fn pub tests(t: mut Tests) {
 
     Result.Ok(nil)
   })
+
+  t.ok(
+    'A Server with a mock that matches any body and a matching request',
+    fn (t) {
+      let test = new_test
+      let server = Server.new(test, fn (s) {
+        s.post('/').any_body.then(fn { Response.new.string('foo') })
+      })
+
+      let client = Client.new
+
+      client.base_uri = Option.Some(server.uri)
+
+      let resp = try client.post(Uri.parse('/').or_panic).body('abc')
+      let body = ByteArray.new
+
+      t.true(resp.body.read_all(body).ok?)
+      t.equal(resp.status, Status.ok)
+      t.equal(body.to_string, 'foo')
+
+      drop(server)
+      t.equal(test.failures.size, 0)
+
+      Result.Ok(nil)
+    },
+  )
 
   t.ok(
     'A Server with a mock with a minimum request count and a matching request',
@@ -334,6 +360,18 @@ fn pub tests(t: mut Tests) {
     t.true(
       match recover val {
         case String('foo') -> true
+        case _ -> false
+      },
+    )
+  })
+
+  t.test('Mock.any_body', fn (t) {
+    let srv = new_server
+    let { @body = val } = Mock.new(srv, Method.Get, '/').any_body
+
+    t.true(
+      match recover val {
+        case Any -> true
         case _ -> false
       },
     )
