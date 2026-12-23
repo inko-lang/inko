@@ -112,7 +112,7 @@ type pub inline Html {
   #   })
   # }
   # ```
-  fn pub inline move then(body: fn (mut Html)) -> Self {
+  fn pub inline move then(body: fn move (mut Html)) -> Self {
     body.call(self)
     self
   }
@@ -898,7 +898,7 @@ type pub inline Html {
     add('"')
   }
 
-  fn inline mut enter(name: String, body: fn (mut Html)) {
+  fn inline mut enter(name: String, body: fn move (mut Html)) {
     add('>')
     body.call(self)
     closing_tag(name)
@@ -1141,7 +1141,7 @@ type pub inline RegularElement {
   # doc.p.then(fn (p) { p.strong.text('hello') })
   # doc.to_string # => '<p><strong>hello</strong></p>'
   # ```
-  fn pub inline move then(body: fn (mut Html)) {
+  fn pub inline move then(body: fn move (mut Html)) {
     @open = false
     @html.enter(@name, body)
   }

@@ -111,7 +111,7 @@ type pub inline Xml {
   #   })
   # }
   # ```
-  fn pub inline move then(body: fn (mut Xml)) -> Self {
+  fn pub inline move then(body: fn move (mut Xml)) -> Self {
     body.call(self)
     self
   }
@@ -321,7 +321,7 @@ type pub inline Xml {
     add('"')
   }
 
-  fn inline mut enter(name: String, body: fn (mut Xml)) {
+  fn inline mut enter(name: String, body: fn move (mut Xml)) {
     add('>')
     body.call(self)
     closing_tag(name)
@@ -425,7 +425,7 @@ type pub inline Element {
   # doc.element('foo').then(fn (foo) { foo.element('bar').text('hello') })
   # doc.to_string # => '<foo><bar>hello</bar></foo>'
   # ```
-  fn pub inline move then(body: fn (mut Xml)) {
+  fn pub inline move then(body: fn move (mut Xml)) {
     @open = false
     @xml.enter(@name, body)
   }
