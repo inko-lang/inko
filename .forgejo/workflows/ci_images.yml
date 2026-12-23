@@ -15,28 +15,29 @@ concurrency:
 
 jobs:
   fedora:
-    uses: ./.forgejo/workflows/ci_image.yml
+    uses: ./.forgejo/workflows/ci_image_multi.yml
     secrets: inherit
     with:
       name: fedora
 
   alpine:
-    uses: ./.forgejo/workflows/ci_image.yml
+    uses: ./.forgejo/workflows/ci_image_multi.yml
     secrets: inherit
     with:
       name: alpine
 
   idoc:
     name: idoc amd64
-    runs-on: home-linux-amd64
     needs:
       - fedora
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-      - name: Log in to the registry
-        run: just ci login ${{ secrets.REGISTRY_TOKEN }}
-      - name: Build the image
-        run: just ci build idoc latest
-      - name: Push the image
-        run: just ci push idoc latest
+    uses: ./.forgejo/workflows/ci_image_single.yml
+    secrets: inherit
+    with:
+      name: idoc
+
+  inko:
+    name: inko amd64
+    uses: ./.forgejo/workflows/ci_image_single.yml
+    secrets: inherit
+    with:
+      name: inko

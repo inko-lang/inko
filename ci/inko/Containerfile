@@ -1,0 +1,4 @@
+FROM ghcr.io/inko-lang/inko:latest
+
+RUN dnf install --quiet --assumeyes just zstd
+RUN dnf clean all && rm -rf /var/log/*

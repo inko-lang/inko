@@ -1,0 +1,23 @@
+name: Build CI image
+
+on:
+  workflow_call:
+    inputs:
+      name:
+        description: 'The image to build'
+        required: true
+        type: string
+
+jobs:
+  build:
+    name: ${{ inputs.name }} amd64
+    runs-on: home-linux-amd64
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Log in to the registry
+        run: just ci login ${{ secrets.REGISTRY_TOKEN }}
+      - name: Build the image
+        run: just ci build ${{ inputs.name }} latest
+      - name: Push the image
+        run: just ci push ${{ inputs.name }} latest

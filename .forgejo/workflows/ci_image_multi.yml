@@ -1,4 +1,4 @@
-name: Build CI image
+name: Build CI multi-arch image
 
 on:
   workflow_call:
