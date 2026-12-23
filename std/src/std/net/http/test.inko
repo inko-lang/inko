@@ -301,7 +301,10 @@ type pub Server {
   #
   # The `builder` argument is a closure used to populate the `Server` with mock
   # responses.
-  fn pub static new(test: mut Test, builder: fn (mut Server)) -> RunningServer {
+  fn pub static new(
+    test: mut Test,
+    builder: fn move (mut Server),
+  ) -> RunningServer {
     let srv = Self(
       id: 0,
       matchers: recover Matchers.new,
