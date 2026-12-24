@@ -7,7 +7,7 @@ on:
 jobs:
   manual:
     name: Build manual
-    runs-on: home-linux-amd64
+    runs-on: netcup-linux-amd64
     container:
       image: ghcr.io/inko-lang/ci/inko:latest
     steps:
@@ -24,7 +24,7 @@ jobs:
 
   std:
     name: Build stdlib documentation
-    runs-on: home-linux-amd64
+    runs-on: netcup-linux-amd64
     container:
       image: ghcr.io/inko-lang/ci/idoc:latest
     steps:
