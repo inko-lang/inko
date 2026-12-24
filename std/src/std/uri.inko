@@ -725,7 +725,7 @@ type pub inline enum Host {
   # percent-encoded sequences (i.e. they must be decoded beforehand).
   #
   # When creating a named `Host`, one should use `Host.new` instead of the
-  # `Host.Named` constructor, as `Host.named` performs validation and
+  # `Host.Named` constructor, as `Host.new` performs validation and
   # normalization of its input, ensuring the host is always RFC 3986 compliant.
   case Named(String)
 
@@ -2396,6 +2396,23 @@ impl Equal for Fragment {
 #
 # uri.to_string # => 'https://example.com/hello/world?example'
 # ```
+#
+# Or using a `UriBuilder`:
+#
+# ```inko
+# import std.uri (Uri)
+#
+# let uri = Uri
+#   .builder
+#   .https
+#   .host('example.com')
+#   .path('/hello/world')
+#   .query('example', '')
+#   .into_uri
+#   .or_panic
+#
+# uri.to_string # => 'https://example.com/hello/world?example'
+# ```
 type pub Uri {
   # The scheme of the URI, such as "http" or "file".
   let pub mut @scheme: Option[Scheme]
@@ -2417,6 +2434,13 @@ type pub Uri {
 
   # The (hash) fragment of the URI.
   let pub mut @fragment: Fragment
+
+  # Returns a `UriBuilder` for building a new URI.
+  #
+  # Refer to the documentation of the `UriBuilder` type for more details.
+  fn pub inline static builder -> UriBuilder {
+    UriBuilder.new
+  }
 
   # Returns an empty `Uri`.
   fn pub inline static new -> Uri {
@@ -2694,5 +2718,386 @@ impl ToString for Uri {
     if @fragment.size > 0 { @fragment.encode(buf) }
 
     buf.into_string
+  }
+}
+
+# A type for building a `Uri`.
+#
+# While a `Uri` may be created by calling `Uri.new` and setting the appropriate
+# fields to the desired values, this can end up getting a bit verbose and may
+# require importing various additional types (e.g. the `Scheme` type) from this
+# module. Using a `UriBuilder` this process is simplified and removes the need
+# for additional imports.
+#
+# A builder is created using the `Uri.builder` method and produces an initially
+# empty builder. The various `Uri` fields are then defined using methods such as
+# `UriBuilder.ip`, `UriBuilder.path` and so on. Finally, the builder is
+# converted into a `Uri` using the `UriBuilder.into_uri` method:
+#
+# ```inko
+# import std.uri (Uri)
+#
+# let uri = Uri
+#   .builder
+#   .https
+#   .host('example.com')
+#   .path('/foo/bar')
+#   .into_uri
+#   .or_panic
+#
+# uri.to_string # => 'https://example.com/foo/bar'
+# ```
+type pub inline UriBuilder {
+  let mut @scheme: Option[Scheme]
+  let mut @user: Option[String]
+  let mut @password: Option[String]
+  let mut @host: Option[Option[Host]]
+  let mut @port: Option[Int]
+  let mut @path: Option[Option[Path]]
+  let mut @query: Option[Values]
+  let mut @fragment: Option[Option[Fragment]]
+
+  fn static new -> Self {
+    Self(
+      scheme: Option.None,
+      user: Option.None,
+      password: Option.None,
+      host: Option.None,
+      port: Option.None,
+      path: Option.None,
+      query: Option.None,
+      fragment: Option.None,
+    )
+  }
+
+  # Sets the host to an IP address.
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.net.ip (IpAddress)
+  # import std.uri (Uri)
+  #
+  # let uri = Uri.builder.ip(IpAddress.v4(1, 2, 3, 4)).into_uri.or_panic
+  #
+  # uri.to_string # => '//1.2.3.4'
+  # ```
+  fn pub move ip(ip: IpAddress) -> Self {
+    @host = Option.Some(Option.Some(Host.Ip(ip)))
+    self
+  }
+
+  # Sets the host to a named host.
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.uri (Uri)
+  #
+  # let uri = Uri.builder.host('example.com').into_uri.or_panic
+  #
+  # uri.to_string # => '//example.com'
+  # ```
+  fn pub move host[B: Bytes](name: ref B) -> Self {
+    @host = Option.Some(Host.new(name))
+    self
+  }
+
+  # Sets the scheme to "http".
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.uri (Uri)
+  #
+  # let uri = Uri.builder.http.host('example.com').into_uri.or_panic
+  #
+  # uri.to_string # => 'http://example.com'
+  # ```
+  fn pub move http -> Self {
+    scheme(Scheme.Http)
+  }
+
+  # Sets the scheme to "https".
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.uri (Uri)
+  #
+  # let uri = Uri.builder.https.host('example.com').into_uri.or_panic
+  #
+  # uri.to_string # => 'https://example.com'
+  # ```
+  fn pub move https -> Self {
+    scheme(Scheme.Https)
+  }
+
+  # Sets the scheme to "ws".
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.uri (Uri)
+  #
+  # let uri = Uri.builder.ws.host('example.com').into_uri.or_panic
+  #
+  # uri.to_string # => 'ws://example.com'
+  # ```
+  fn pub move ws -> Self {
+    scheme(Scheme.Ws)
+  }
+
+  # Sets the scheme to "wss".
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.uri (Uri)
+  #
+  # let uri = Uri.builder.wss.host('example.com').into_uri.or_panic
+  #
+  # uri.to_string # => 'wss://example.com'
+  # ```
+  fn pub move wss -> Self {
+    scheme(Scheme.Wss)
+  }
+
+  # Sets the scheme to "file".
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.uri (Uri)
+  #
+  # let uri = Uri.builder.file.host('example.com').into_uri.or_panic
+  #
+  # uri.to_string # => 'file://example.com'
+  # ```
+  fn pub move file -> Self {
+    scheme(Scheme.File)
+  }
+
+  # Sets the scheme to "unix".
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.uri (Uri)
+  #
+  # let uri = Uri.builder.unix.host('example.com').into_uri.or_panic
+  #
+  # uri.to_string # => 'unix://example.com'
+  # ```
+  fn pub move unix -> Self {
+    scheme(Scheme.Unix)
+  }
+
+  # Sets the scheme to a custom scheme.
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.uri (Scheme, Uri)
+  #
+  # let uri = Uri
+  #   .builder
+  #   .scheme(Scheme.Other('foo'))
+  #   .host('example.com')
+  #   .into_uri
+  #   .or_panic
+  #
+  # uri.to_string # => 'foo://example.com'
+  # ```
+  fn pub move scheme(scheme: Scheme) -> Self {
+    @scheme = Option.Some(scheme)
+    self
+  }
+
+  # Sets the port to the given value.
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.uri (Uri)
+  #
+  # let uri = Uri.builder.host('example.com').port(1234).into_uri.or_panic
+  #
+  # uri.to_string # => '//example.com:1234'
+  # ```
+  fn pub move port(port: Int) -> Self {
+    @port = Option.Some(port)
+    self
+  }
+
+  # Sets the path to the given value.
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.uri (Uri)
+  #
+  # let uri = Uri.builder.host('example.com').path('/foo/bar').into_uri.or_panic
+  #
+  # uri.to_string # => '//example.com/foo/bar'
+  # ```
+  fn pub move path[B: Bytes](path: ref B) -> Self {
+    @path = Option.Some(Path.new(path))
+    self
+  }
+
+  # Sets the fragment to the given value.
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.uri (Uri)
+  #
+  # let uri = Uri.builder.host('example.com').fragment('foo').into_uri.or_panic
+  #
+  # uri.to_string # => '//example.com#foo'
+  # ```
+  fn pub move fragment[B: Bytes](value: ref B) -> Self {
+    @fragment = Option.Some(Fragment.new(value))
+    self
+  }
+
+  # Adds a query string key-value pair.
+  #
+  # If the key is already present, the value is added to the list instead of
+  # overwriting the previous value.
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.uri (Uri)
+  #
+  # let uri = Uri
+  #   .builder
+  #   .host('example.com')
+  #   .query('name', 'Alice')
+  #   .into_uri
+  #   .or_panic
+  #
+  # uri.to_string # => '//example.com?name=Alice'
+  # ```
+  fn pub move query[B: Bytes](key: String, value: ref B) -> Self {
+    let vals = match @query.as_mut {
+      case Some(v) -> v
+      case _ -> {
+        let val = Values.new
+        let ret = mut val
+
+        @query = Option.Some(val)
+        ret
+      }
+    }
+
+    vals.add(key, value)
+    self
+  }
+
+  # Sets the username to use for authentication.
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.uri (Uri)
+  #
+  # let uri = Uri
+  #   .builder
+  #   .host('example.com')
+  #   .user('alice')
+  #   .into_uri
+  #   .or_panic
+  #
+  # uri.to_string # => '//alice@example.com'
+  # ```
+  fn pub move user(name: String) -> Self {
+    @user = Option.Some(name)
+    self
+  }
+
+  # Sets the password to use for authentication.
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.uri (Uri)
+  #
+  # let uri = Uri
+  #   .builder
+  #   .host('example.com')
+  #   .user('alice')
+  #   .password('hunter2')
+  #   .into_uri
+  #   .or_panic
+  #
+  # uri.to_string # => '//alice:hunter2@example.com'
+  # ```
+  fn pub move password(password: String) -> Self {
+    @password = Option.Some(password)
+    self
+  }
+
+  # Moves `self` into a new `Uri`.
+  #
+  # # Errors
+  #
+  # This method may return one of the following errors:
+  #
+  # - If the named host is used and is invalid, `Error.InvalidHost` is returned
+  # - If the path is invalid, `Error.InvalidPath` is returned
+  # - If the fragment is invalid, `Error.InvalidFragment` is returned
+  #
+  # When using an IP address using `UriBuilder.ip`, `Error.InvalidHost` is never
+  # returned.
+  #
+  # # Examples
+  #
+  # ```inko
+  # import std.uri (Uri)
+  #
+  # let uri = Uri.builder.host('example').into_uri.or_panic
+  #
+  # uri.to_string # => '//example.com'
+  # ```
+  fn pub move into_uri -> Result[Uri, Error] {
+    let u = Uri.new
+
+    u.scheme = @scheme
+    u.port = @port
+
+    u.user_info = match (@user, @password) {
+      case (Some(u), Some(p)) -> Option.Some(UserInfo(name: u, password: p))
+      case (Some(u), _) -> Option.Some(UserInfo(name: u, password: ''))
+      case (_, Some(p)) -> Option.Some(UserInfo(name: '', password: p))
+      case _ -> Option.None
+    }
+
+    match @host {
+      case Some(Some(v)) -> u.host = Option.Some(v)
+      case Some(_) -> throw Error.InvalidHost
+      case _ -> {}
+    }
+
+    match @path {
+      case Some(Some(v)) -> u.path = v
+      case Some(_) -> throw Error.InvalidPath
+      case _ -> {}
+    }
+
+    match @query {
+      case Some(v) -> u.query = v.to_query
+      case _ -> {}
+    }
+
+    match @fragment {
+      case Some(Some(v)) -> u.fragment = v
+      case Some(_) -> throw Error.InvalidFragment
+      case _ -> {}
+    }
+
+    Result.Ok(u)
   }
 }

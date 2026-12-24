@@ -115,7 +115,7 @@ import std.net.socket (SocketAddress)
 import std.rand (Random)
 import std.sync (Promise)
 import std.test (Failure, Test, unit_test_stack_frame)
-import std.uri (Host, Path, Query, Scheme, Uri, Values)
+import std.uri (Path, Query, Uri, Values)
 
 let URL_FORM = 'application/x-www-form-urlencoded'
 
@@ -416,11 +416,8 @@ type pub Server {
   fn move start(test: mut Test) -> RunningServer {
     let shared = SharedState.new(@responses)
     let (addr, notifier) = await Runner().start(shared, recover @matchers.clone)
-    let uri = Uri.new
+    let uri = Uri.builder.http.ip(addr.ip).port(addr.port).into_uri.or_panic
 
-    uri.scheme = Option.Some(Scheme.Http)
-    uri.host = Option.Some(Host.Ip(addr.ip))
-    uri.port = Option.Some(addr.port)
     RunningServer(
       uri: uri,
       shared: shared,
@@ -1338,12 +1335,9 @@ type pub inline RequestBuilder {
     headers.set(Header.user_agent, 'test')
     headers.set(Header.connection, 'close')
 
-    let uri = Uri.new
-
-    uri.path = Path.new(path).or_panic_with('the request path is invalid')
     Self(
       method: method,
-      uri: uri,
+      uri: Uri.builder.path(path).into_uri.or_panic,
       headers: headers,
       query: Values.new,
       body: Body.None,

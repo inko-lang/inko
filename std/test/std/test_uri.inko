@@ -1187,4 +1187,129 @@ fn pub tests(t: mut Tests) {
       t.equal(lhs.to_string, res)
     }
   })
+
+  t.test('UriBuilder.ip', fn (t) {
+    let ip = IpAddress.v4(1, 2, 3, 4)
+    let b = Uri.builder.ip(ip)
+
+    t.equal(b.host, Option.Some(Option.Some(Host.Ip(ip))))
+  })
+
+  t.test('UriBuilder.host', fn (t) {
+    let b1 = Uri.builder.host('EXAMPLE.com')
+    let b2 = Uri.builder.host('foo bar')
+
+    t.equal(b1.host, Option.Some(named('example.com')))
+    t.equal(b2.host, Option.Some(Option.None))
+  })
+
+  t.test('UriBuilder.http', fn (t) {
+    let b = Uri.builder.http
+
+    t.equal(b.scheme, http)
+  })
+
+  t.test('UriBuilder.https', fn (t) {
+    let b = Uri.builder.https
+
+    t.equal(b.scheme, https)
+  })
+
+  t.test('UriBuilder.ws', fn (t) {
+    let b = Uri.builder.ws
+
+    t.equal(b.scheme, ws)
+  })
+
+  t.test('UriBuilder.wss', fn (t) {
+    let b = Uri.builder.wss
+
+    t.equal(b.scheme, wss)
+  })
+
+  t.test('UriBuilder.file', fn (t) {
+    let b = Uri.builder.file
+
+    t.equal(b.scheme, file)
+  })
+
+  t.test('UriBuilder.unix', fn (t) {
+    let b = Uri.builder.unix
+
+    t.equal(b.scheme, Option.Some(Scheme.Unix))
+  })
+
+  t.test('UriBuilder.scheme', fn (t) {
+    let b = Uri.builder.scheme(Scheme.Other('foo'))
+
+    t.equal(b.scheme, Option.Some(Scheme.Other('foo')))
+  })
+
+  t.test('UriBuilder.port', fn (t) {
+    let b = Uri.builder.port(1234)
+
+    t.equal(b.port, Option.Some(1234))
+  })
+
+  t.test('UriBuilder.path', fn (t) {
+    let b1 = Uri.builder.path('/foo/bar')
+    let b2 = Uri.builder.path('foo bar')
+
+    t.equal(b1.path, Option.Some(path('/foo/bar')))
+    t.equal(b2.path, Option.Some(Option.None))
+  })
+
+  t.test('UriBuilder.query', fn (t) {
+    let b = Uri.builder.query('name', 'Alice').query('foo', 'bar')
+
+    t.equal(
+      b.query.as_ref.then(fn (v) { v.string('name').ok }),
+      Option.Some('Alice'),
+    )
+    t.equal(
+      b.query.as_ref.then(fn (v) { v.string('foo').ok }),
+      Option.Some('bar'),
+    )
+  })
+
+  t.test('UriBuilder.user', fn (t) {
+    let b = Uri.builder.user('alice')
+
+    t.equal(b.user, Option.Some('alice'))
+  })
+
+  t.test('UriBuilder.password', fn (t) {
+    let b = Uri.builder.password('hunter2')
+
+    t.equal(b.password, Option.Some('hunter2'))
+  })
+
+  t.test('UriBuilder.into_uri', fn (t) {
+    let tests = [
+      (
+        Uri
+          .builder
+          .host('example.com')
+          .port(1234)
+          .https
+          .path('/foo/bar')
+          .fragment('foo')
+          .query('name', 'Alice')
+          .user('name')
+          .password('hunter2'),
+        Result.Ok(
+          'https://name:hunter2@example.com:1234/foo/bar?name=Alice#foo',
+        ),
+      ),
+      (Uri.builder.user('name'), Result.Ok('//name@')),
+      (Uri.builder.password('hunter2'), Result.Ok('//:hunter2@')),
+      (Uri.builder.host('foo bar'), Result.Error(Error.InvalidHost)),
+      (Uri.builder.path('foo bar'), Result.Error(Error.InvalidPath)),
+      (Uri.builder.fragment('%Z'), Result.Error(Error.InvalidFragment)),
+    ]
+
+    for (build, res) in tests {
+      t.equal(build.into_uri.map(fn (v) { v.to_string }), res)
+    }
+  })
 }
