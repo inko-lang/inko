@@ -16,14 +16,13 @@ let NX_DOMAIN = 3
 
 # Returns a new `ResolveHostname` message.
 fn resolve_host(host: String) -> String {
-  let msg = Map.new
-  let params = Map.new
+  let params = Json.object.string('name', host).int('family', libc.AF_UNSPEC)
 
-  params.set('name', Json.String(host))
-  params.set('family', Json.Int(libc.AF_UNSPEC))
-  msg.set('method', Json.String(RESOLVE_HOST))
-  msg.set('parameters', Json.Object(params))
-  Json.Object(msg).to_string
+  Json
+    .object
+    .string('method', RESOLVE_HOST)
+    .object('parameters', params)
+    .into_string
 }
 
 # Parses the response of the `ResolveHostname` call.
