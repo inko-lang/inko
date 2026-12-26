@@ -13,8 +13,9 @@ use types::specialize::{Closures, TypeSpecializer};
 use types::{
     Block as _, CALL_METHOD, DECREMENT_METHOD, DROPPER_METHOD, Database,
     ENUM_TAG_INDEX, INCREMENT_METHOD, InternedTypeArguments, Intrinsic,
-    MethodId, REFLECT_IS_COPY, REFLECT_MODULE, REFLECT_SIZE_OF, Shape, TraitId,
-    TypeArguments, TypeEnum, TypeId, TypeInstance, TypeRef,
+    MethodId, REFLECT_IS_COPY, REFLECT_MODULE, REFLECT_SIZE_OF, Shape,
+    SpecializationKey, TraitId, TypeArguments, TypeEnum, TypeId, TypeInstance,
+    TypeRef,
 };
 
 fn specialize_constants(
@@ -549,11 +550,16 @@ impl DynamicCall {
 struct Dynamic {
     casts: IndexMap<TraitId, IndexSet<TypeInstance>>,
     calls: IndexMap<TraitId, IndexSet<DynamicCall>>,
+    type_arguments: IndexMap<(TraitId, MethodId, SpecializationKey), usize>,
 }
 
 impl Dynamic {
     fn new() -> Self {
-        Self { casts: IndexMap::new(), calls: IndexMap::new() }
+        Self {
+            casts: IndexMap::new(),
+            calls: IndexMap::new(),
+            type_arguments: IndexMap::new(),
+        }
     }
 
     fn add_cast(&mut self, trait_id: TraitId, instance: TypeInstance) -> bool {
@@ -854,7 +860,7 @@ impl<'a, 'b> Specialize<'a, 'b> {
                             let (new, args) = self.call_dynamic(
                                 old,
                                 call.type_arguments,
-                                &mir.type_arguments,
+                                &mut mir.type_arguments,
                                 dynamic,
                             );
 
@@ -1240,7 +1246,7 @@ impl<'a, 'b> Specialize<'a, 'b> {
         &mut self,
         method: MethodId,
         type_arguments: Option<usize>,
-        all_type_arguments: &[TypeArguments],
+        all_type_arguments: &mut Vec<TypeArguments>,
         dynamic: &mut Dynamic,
     ) -> (MethodId, Vec<TypeRef>) {
         let mut targs = type_arguments
@@ -1260,6 +1266,28 @@ impl<'a, 'b> Specialize<'a, 'b> {
         let trait_ins = rec.as_trait_instance(&self.state.db).unwrap();
         let trait_id = trait_ins.instance_of();
 
+        // When recording the type arguments we may encounter type arguments for
+        // which the value is a type parameter from `self` that is assigned a
+        // value in `self`, such as when an argument is passed down a dynamic
+        // dispatch call chain. If we record the unspecialized type arguments
+        // passed to this method as-is, we miss out on such assignments and
+        // trigger a specialization error.
+        //
+        // We also need to account for default methods as copies of these
+        // methods for different types use the same `all_type_arguments` ID
+        // initially.
+        let track_args = if type_arguments.is_some() {
+            let key = (trait_id, method, SpecializationKey::new(&targs));
+            let idx = dynamic.type_arguments.entry(key).or_insert_with(|| {
+                all_type_arguments.push(targs.clone());
+                all_type_arguments.len() - 1
+            });
+
+            Some(*idx)
+        } else {
+            None
+        };
+
         // Non-generic methods only need to be updated in-place.
         if !trait_id.is_generic(&self.state.db)
             && !method.is_generic(&self.state.db)
@@ -1269,7 +1297,7 @@ impl<'a, 'b> Specialize<'a, 'b> {
 
             self.specialize_regular_method_type(method, &targs, stype);
             self.specialize_dynamic_call(trait_id, method, &targs, dynamic);
-            dynamic.add_call(trait_id, method, type_arguments);
+            dynamic.add_call(trait_id, method, track_args);
             return (method, method_targs);
         }
 
@@ -1287,7 +1315,7 @@ impl<'a, 'b> Specialize<'a, 'b> {
         let new = self.specialize_method_type(rec, method, key, &targs);
 
         self.specialize_dynamic_call(trait_id, method, &targs, dynamic);
-        dynamic.add_call(trait_id, method, type_arguments);
+        dynamic.add_call(trait_id, method, track_args);
         (new, method_targs)
     }
 

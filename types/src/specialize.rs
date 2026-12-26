@@ -1,3 +1,4 @@
+use crate::format::debug_type_arguments;
 use crate::{
     Block, ClosureId, Database, ForeignType, InternedTypeArguments, Sign,
     SpecializationKey, TraitId, TraitInstance, TypeArguments, TypeEnum, TypeId,
@@ -196,17 +197,18 @@ impl<'a> TypeSpecializer<'a> {
             };
         }
 
+        let cargs = debug_type_arguments(self.db, self.arguments);
+        let sargs = debug_type_arguments(self.db, self.surrounding_arguments);
+
         // We never reach this point unless there's a bug in the compiler.
         unreachable!(
             "the rigid parameter {} (ID: {}) must be assigned a type
-call arguments:
-  {:?}
-surrounding arguments:
-  {:?}",
+call arguments: {}
+surrounding arguments: {}",
             pid.name(self.db),
             pid.0,
-            self.arguments,
-            self.surrounding_arguments,
+            cargs,
+            sargs,
         );
     }
 

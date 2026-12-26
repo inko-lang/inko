@@ -8,6 +8,29 @@ use crate::{
 
 const MAX_FORMATTING_DEPTH: usize = 8;
 
+pub fn debug_type_arguments(
+    db: &Database,
+    arguments: &TypeArguments,
+) -> String {
+    let mut buf = String::new();
+
+    for (k, v) in arguments.iter() {
+        buf.push_str(&format!(
+            "\n  {} ({})\n    = {} ({:?})",
+            k.name(db),
+            k.0,
+            crate::format::format_type(db, *v),
+            v
+        ));
+
+        if let TypeRef::Placeholder(id) = v {
+            buf.push_str(&format!("\n    = {:?}", id.value(db)));
+        }
+    }
+
+    buf
+}
+
 pub fn format_type<T: FormatType>(db: &Database, typ: T) -> String {
     TypeFormatter::new(db, None, None).format(typ)
 }

@@ -1120,9 +1120,7 @@ impl<'a> TypeChecker<'a> {
         let new_type =
             TypeResolver::new(self.db, &env.left, &bounds).resolve(type_ref);
 
-        // We only reach this point for known valid types, so we can't ever
-        // encounter e.g. an unknown type at this point.
-        (new_type, new_type.as_type_enum(self.db).unwrap())
+        (new_type, new_type.as_type_enum(self.db).unwrap_or(type_enum))
     }
 
     fn check_type_with_trait(

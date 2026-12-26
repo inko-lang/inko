@@ -627,7 +627,7 @@ impl MethodCall {
         }
     }
 
-    fn resolve_return_type(&mut self, state: &mut State) -> TypeRef {
+    fn resolve_return_type(&mut self, state: &mut State) {
         let raw = self.method.return_type(&state.db);
         let rigid = self.receiver.is_rigid_type_parameter(&state.db);
         let rec = self.receiver.as_type_enum(&state.db).unwrap();
@@ -640,8 +640,6 @@ impl MethodCall {
         .with_rigid(rigid)
         .with_self_type(rec)
         .resolve(raw);
-
-        self.return_type
     }
 }
 
@@ -2517,7 +2515,7 @@ impl<'a> CheckMethodBody<'a> {
                 .as_ref()
                 .is_some_and(|e| e.id.capture_by_move(self.db()));
         let moving =
-            expected.as_ref().map_or(false, |v| v.id.is_moving(self.db()));
+            expected.as_ref().is_some_and(|v| v.id.is_moving(self.db()));
         let closure = Closure::alloc(self.db_mut(), cap_by_mov);
 
         if moving {
