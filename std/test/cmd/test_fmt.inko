@@ -1,0 +1,91 @@
+import helpers (compiler_path, with_directory)
+import std.fs.file (ReadOnlyFile, WriteOnlyFile)
+import std.io (Buffer)
+import std.json (Json)
+import std.sys (Command, Stream)
+import std.test (Tests)
+
+fn run(
+  arguments: Array[String],
+  stdin: String,
+) -> Result[(Int, String, String), String] {
+  let cmd = Command.new(compiler_path)
+
+  cmd.stdout = Stream.Piped
+  cmd.stdin = Stream.Piped
+  cmd.stderr = Stream.Piped
+  cmd.arguments = ['fmt']
+  cmd.arguments.append(arguments)
+
+  let child = try cmd.spawn.map_error(fn (e) { 'failed to start: ${e}' })
+
+  if !stdin.empty? {
+    let _ = try child.stdin.as_mut.get.write(stdin).or_error(
+      'failed to write STDIN',
+    )
+  }
+
+  let stdout = ByteArray.new
+  let stderr = ByteArray.new
+  let status = try child.wait.map_error(fn (e) { 'failed to wait: ${e}' })
+  let _ = try child.stderr.as_mut.get.read_all(stderr).or_error(
+    'failed to read STDERR',
+  )
+  let _ = try child.stdout.as_mut.get.read_all(stdout).or_error(
+    'failed to read STDOUT',
+  )
+
+  Result.Ok((status.to_int, stdout.into_string, stderr.into_string))
+}
+
+fn pub tests(t: mut Tests) {
+  t.test('inko fmt -', fn (t) {
+    let out = run(['-'], stdin: 'fn foo { 10 }')
+
+    t.equal(out, Result.Ok((0, 'fn foo {\n  10\n}\n', '')))
+  })
+
+  t.test('inko fmt file.inko', fn (t) {
+    with_directory(t.id, fn (dir) {
+      let _ = dir.create_directory
+      let file = dir / 'file.inko'
+
+      try WriteOnlyFile
+        .new(file)
+        .then(fn (f) { f.write('fn foo { 10 }') })
+        .or_error('failed to write the file')
+
+      t.equal(run([file.to_string], stdin: ''), Result.Ok((0, '', '')))
+
+      let buf = ByteArray.new
+
+      try ReadOnlyFile.new(file).then(fn (f) { f.read_all(buf) }).or_error(
+        'failed to read the file',
+      )
+
+      t.equal(buf.into_string, 'fn foo {\n  10\n}\n')
+
+      Result.Ok(nil)
+    })
+  })
+
+  t.ok('inko fmt - --format=json', fn (t) {
+    let (status, out, err) = try run(['-', '--format=json'], stdin: 'fn foo {')
+    let json = try Json.parse(Buffer.new(err)).or_error('the JSON is invalid')
+
+    t.equal(status, 1)
+    t.equal(out, '')
+    t.equal(
+      json.query.index(0).key('id').as_string,
+      Option.Some('invalid-syntax'),
+    )
+
+    Result.Ok(nil)
+  })
+
+  t.test('inko fmt --check -', fn (t) {
+    let res = run(['--check', '-'], stdin: 'fn foo { 10 }')
+
+    t.equal(res, Result.Ok((1, 'STDIN\n', '')))
+  })
+}

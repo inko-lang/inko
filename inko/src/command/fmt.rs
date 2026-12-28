@@ -37,6 +37,12 @@ pub(crate) fn run(args: &[String]) -> Result<i32, Error> {
         "The number of threads to use when checking multiple files",
         "NUM",
     );
+    options.optopt(
+        "f",
+        "format",
+        "The output format to use for diagnostics",
+        "FORMAT",
+    );
 
     let matches = options.parse(args)?;
 
@@ -46,6 +52,10 @@ pub(crate) fn run(args: &[String]) -> Result<i32, Error> {
     }
 
     let mut config = Config::new()?;
+
+    if let Some(val) = matches.opt_str("format") {
+        config.set_presenter(&val)?;
+    }
 
     if let Some(val) = matches.opt_str("threads") {
         config.parse_threads(&val)?;
