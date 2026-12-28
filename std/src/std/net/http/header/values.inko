@@ -50,7 +50,7 @@ fn split_item[B: Bytes](input: Slice[B]) -> (Slice[B], Option[Slice[B]]) {
 }
 
 # An iterator over the items and their parameters.
-type Items[B: Bytes] {
+type inline Items[B: Bytes] {
   let @input: Slice[B]
   let mut @index: Int
 
@@ -116,7 +116,7 @@ impl Iter[(Slice[B], Option[Map[Parameter[B], ParameterValue[B]]])] for Items {
 # An iterator over the parameters of an item.
 #
 # The iterator stops when it reaches the end of the input or a comma (",").
-type Parameters[B: Bytes] {
+type inline Parameters[B: Bytes] {
   let @input: Slice[B]
   let mut @index: Int
   let mut @done: Bool

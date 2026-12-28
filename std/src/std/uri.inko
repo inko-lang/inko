@@ -1405,7 +1405,7 @@ impl Equal for Path {
 }
 
 # An iterator over the components in a `Path`.
-type pub PathComponents {
+type pub inline PathComponents {
   let @path: String
   let @buffer: ByteArray
   let mut @index: Int
@@ -1924,7 +1924,7 @@ impl Iter[String] for Keys {
 }
 
 # An iterator over the values of a key-value pair.
-type pub KeyValues {
+type pub inline KeyValues {
   let @value: Option[ref QueryValue]
   let mut @index: Int
 }

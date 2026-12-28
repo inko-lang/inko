@@ -515,7 +515,7 @@ trait pub Iter[T] {
 
 # An iterator that allows looking at the next element in an iterator, without
 # consuming it.
-type pub Peekable[T, I: mut + Iter[T]] {
+type pub inline Peekable[T, I: mut + Iter[T]] {
   let @iter: I
   let mut @peeked: Option[Option[T]]
 

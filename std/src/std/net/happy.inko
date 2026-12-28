@@ -208,7 +208,7 @@ impl Drop for Connections {
   }
 }
 
-type Interleave {
+type inline Interleave {
   let @ips: ref Array[IpAddress]
   let mut @v6_idx: Int
   let mut @v4_idx: Int

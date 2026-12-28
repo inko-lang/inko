@@ -905,7 +905,7 @@ impl Clone for Map if K: Clone, V: Clone {
 }
 
 # An iterator over immutable borrows of the keys in a `Map`.
-type pub Keys[K: Equal + Hash, V] {
+type pub inline Keys[K: Equal + Hash, V] {
   let @map: ref Map[K, V]
   let mut @index: Int
 }
@@ -923,7 +923,7 @@ impl IterTrait[ref K] for Keys {
 }
 
 # An iterator over immutable key-value pairs in a `Map`.
-type pub Iter[K: Equal + Hash, V] {
+type pub inline Iter[K: Equal + Hash, V] {
   let @map: ref Map[K, V]
   let mut @index: Int
 }
@@ -941,7 +941,7 @@ impl IterTrait[(ref K, ref V)] for Iter {
 }
 
 # An iterator over mutable key-value pairs in a `Map`.
-type pub IterMut[K: Equal + Hash, V: mut] {
+type pub inline IterMut[K: Equal + Hash, V: mut] {
   let @map: mut Map[K, V]
   let mut @index: Int
 }
@@ -959,7 +959,7 @@ impl IterTrait[(ref K, mut V)] for IterMut {
 }
 
 # An iterator over owned key-value pairs in a `Map`.
-type pub IntoIter[K: Equal + Hash, V] {
+type pub inline IntoIter[K: Equal + Hash, V] {
   let @iter: ArrayIntoIter[Entry[K, V]]
 }
 
@@ -973,7 +973,7 @@ impl IterTrait[(K, V)] for IntoIter {
 }
 
 # An iterator over immutable borrows of the values in a `Map`.
-type pub Values[K: Equal + Hash, V] {
+type pub inline Values[K: Equal + Hash, V] {
   let @map: ref Map[K, V]
   let mut @index: Int
 }
@@ -991,7 +991,7 @@ impl IterTrait[ref V] for Values {
 }
 
 # An iterator over mutable borrows of the values in a `Map`.
-type pub ValuesMut[K: Equal + Hash, V: mut] {
+type pub inline ValuesMut[K: Equal + Hash, V: mut] {
   let @map: mut Map[K, V]
   let mut @index: Int
 }

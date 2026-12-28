@@ -562,7 +562,7 @@ impl Format for HeaderMap {
 }
 
 # An iterator over headers and their values in a `HeaderMap`.
-type pub Iter {
+type pub inline Iter {
   let @map: ref HeaderMap
   let mut @entry_index: Int
   let mut @value_index: Int
@@ -603,7 +603,7 @@ impl IterTrait[Header] for Keys {
 }
 
 # An iterator over the values of an HTTP header.
-type pub HeaderValues {
+type pub inline HeaderValues {
   let @value: Option[ref HeaderValue]
   let mut @index: Int
 }
@@ -624,7 +624,7 @@ impl IterTrait[String] for HeaderValues {
 }
 
 # An iterator over parsed `Etag` values.
-type pub Etags {
+type pub inline Etags {
   let @input: String
   let mut @index: Int
 }

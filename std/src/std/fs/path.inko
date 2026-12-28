@@ -83,7 +83,7 @@ fn join_strings(base: String, with: String) -> String {
 # An iterator over the entries in a directory.
 #
 # See the documentation of `std.fs.path.Path.list` for more details.
-type pub ReadDirectory {
+type pub inline ReadDirectory {
   let @path: String
   let @inner: sys.ReadDirectory
 }
@@ -107,7 +107,7 @@ impl Iter[Result[DirectoryEntry, Error]] for ReadDirectory {
 }
 
 # An iterator over the components in a `Path`.
-type pub Components {
+type pub inline Components {
   let @path: ref Path
   let mut @index: Int
   let @size: Int
@@ -859,18 +859,15 @@ type pub inline Path {
   # ```
   fn pub strip_prefix(prefix: ref Path) -> Option[Path] {
     let comp = components
-    let valid = prefix.components.all?(fn (theirs) {
-      match comp.next {
-        case Some(ours) -> ours == theirs
-        case _ -> false
-      }
-    })
 
-    if valid {
-      Option.Some(Path.new(String.join(comp, SEPARATOR)))
-    } else {
-      Option.None
+    for theirs in prefix.components {
+      match comp.next {
+        case Some(ours) if ours == theirs -> {}
+        case _ -> return Option.None
+      }
     }
+
+    Option.Some(Path.new(String.join(comp, SEPARATOR)))
   }
 
   # Returns a metadata about the current path, such as its size and creation
@@ -1002,7 +999,7 @@ impl Hash for Path {
 
 # An iterator over the non-directory entries in a `Path` and any sub
 # directories.
-type pub ListAll {
+type pub inline ListAll {
   let mut @current: ReadDirectory
   let @dirs: Array[Path]
 }

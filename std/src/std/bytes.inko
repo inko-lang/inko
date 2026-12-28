@@ -654,7 +654,7 @@ impl Hash for Slice {
 }
 
 # An iterator over subslices separated by a sequence of bytes.
-type pub Split[S: Bytes, T: Bytes] {
+type pub inline Split[S: Bytes, T: Bytes] {
   # The slice we're splitting into subslices.
   let @slice: ref Slice[T]
 
@@ -689,7 +689,7 @@ impl IterTrait[Slice[T]] for Split {
 }
 
 # An iterator over the bytes in a `Bytes` type.
-type pub Iter[T: Bytes] {
+type pub inline Iter[T: Bytes] {
   let @source: T
   let mut @index: Int
 }

@@ -1231,7 +1231,7 @@ impl IterTrait[ref T] for ReverseIter {
 }
 
 # An iterator over immutable borrows of values in an `Slice[T]`.
-type pub SliceIter[T] {
+type pub inline SliceIter[T] {
   let @slice: ref Slice[T]
   let mut @index: Int
 }

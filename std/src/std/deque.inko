@@ -395,7 +395,7 @@ impl Drop for Deque {
 }
 
 # An iterator over immutable borrows of values in a `Deque`.
-type pub Iter[T] {
+type pub inline Iter[T] {
   let @deque: ref Deque[T]
   let mut @index: Int
 }
@@ -413,7 +413,7 @@ impl IterTrait[ref T] for Iter {
 }
 
 # An iterator over mutable borrows of values in a `Deque`.
-type pub IterMut[T: mut] {
+type pub inline IterMut[T: mut] {
   let @deque: mut Deque[T]
   let mut @index: Int
 }
@@ -434,7 +434,7 @@ impl IterTrait[ref T] for IterMut {
 #
 # When this iterator is dropped, any values not yet moved out of the `Deque` are
 # dropped.
-type pub IntoIter[T] {
+type pub inline IntoIter[T] {
   let @deque: Deque[T]
   let mut @index: Int
 

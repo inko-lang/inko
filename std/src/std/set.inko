@@ -194,7 +194,7 @@ impl Format for Set if V: Format {
 
 # An iterator over immutable borrows of values in a `Set`.
 type pub inline Iter[V: Equal + Hash] {
-  let mut @iter: Keys[V, Bool]
+  let @iter: Keys[V, Bool]
 }
 
 impl IterTrait[ref V] for Iter {
