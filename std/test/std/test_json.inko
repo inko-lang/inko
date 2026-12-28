@@ -502,9 +502,9 @@ fn pub tests(t: mut Tests) {
     t.equal(Json.String('123').to_string, '"123"')
     t.equal(Json.String('a\\b').to_string, '"a\\\\b"')
     t.equal(Json.Array([]).to_string, '[]')
-    t.equal(Json.Array([Json.Int(1), Json.Int(2)]).to_string, '[1, 2]')
-    t.equal(Json.Object(m1).to_string, '{"a": 1, "b": 2}')
-    t.equal(Json.Object(m2).to_string, '{"a\\u001Eb": 1}')
+    t.equal(Json.Array([Json.Int(1), Json.Int(2)]).to_string, '[1,2]')
+    t.equal(Json.Object(m1).to_string, '{"a":1,"b":2}')
+    t.equal(Json.Object(m2).to_string, '{"a\\u001Eb":1}')
     t.equal(Json.Object(Map.new).to_string, '{}')
     t.equal(Json.Bool(true).to_string, 'true')
     t.equal(Json.Bool(false).to_string, 'false')
@@ -952,7 +952,7 @@ fn pub tests(t: mut Tests) {
   t.test('ObjectBuilder.into_string', fn (t) {
     let val = Json.object.string('key', 'value').into_string
 
-    t.equal(val, '{"key": "value"}')
+    t.equal(val, '{"key":"value"}')
   })
 
   t.test('ArrayBuilder.string', fn (t) {

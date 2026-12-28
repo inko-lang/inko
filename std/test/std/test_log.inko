@@ -266,7 +266,7 @@ fn pub tests(t: mut Tests) {
     out.handle(event)
     t.equal(
       buf.to_string,
-      '{"time": "2026-03-12T22:30:00.0Z", "name": "event", "fields": {"int": 10, "float": 10.5, "string": "string", "bool": true, "group": {"int": 20}}}\n',
+      '{"time":"2026-03-12T22:30:00.0Z","name":"event","fields":{"int":10,"float":10.5,"string":"string","bool":true,"group":{"int":20}}}\n',
     )
   })
 

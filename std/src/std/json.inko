@@ -1882,7 +1882,7 @@ type pub Generator {
 
               indent
               string(k)
-              @buffer.append(': ')
+              @buffer.append(if @pretty { ': ' } else { ':' })
               generate_value(v)
             }
           })
@@ -1948,6 +1948,6 @@ type pub Generator {
   }
 
   fn mut separator {
-    @buffer.append(if @pretty { ',\n' } else { ', ' })
+    @buffer.append(if @pretty { ',\n' } else { ',' })
   }
 }
