@@ -1,0 +1,87 @@
+import helpers (compiler_path, with_directory)
+import std.fs.file (WriteOnlyFile)
+import std.fs.path (Path)
+import std.sys (Command, Stream)
+import std.test (Tests)
+
+fn write(value: String, to: ref Path) -> Result[Nil, String] {
+  WriteOnlyFile.new(to).then(fn (f) { f.write(value) }).or_error(
+    'failed to write the file',
+  )
+}
+
+fn run(arguments: Array[String]) -> Result[(Int, String, String), String] {
+  let cmd = Command.new(compiler_path)
+
+  cmd.stdout = Stream.Piped
+  cmd.stdin = Stream.Null
+  cmd.stderr = Stream.Piped
+  cmd.arguments = ['check']
+  cmd.arguments.append(arguments)
+
+  let child = try cmd.spawn.map_error(fn (e) { 'failed to start: ${e}' })
+  let stdout = ByteArray.new
+  let stderr = ByteArray.new
+  let status = try child.wait.map_error(fn (e) { 'failed to wait: ${e}' })
+  let _ = try child.stderr.as_mut.get.read_all(stderr).or_error(
+    'failed to read STDERR',
+  )
+  let _ = try child.stdout.as_mut.get.read_all(stdout).or_error(
+    'failed to read STDOUT',
+  )
+
+  Result.Ok((status.to_int, stdout.into_string, stderr.into_string))
+}
+
+fn pub tests(t: mut Tests) {
+  t.test('inko check file.inko', fn (t) {
+    with_directory(t.id, fn (dir) {
+      let _ = dir.create_directory
+      let file = dir / 'file.inko'
+
+      try write('fn foo {', to: file)
+
+      let (status, out, err) = try run([file.to_string])
+
+      t.equal(status, 1)
+      t.equal(out, '')
+      t.true(err.contains?('error(invalid-syntax)'))
+
+      Result.Ok(nil)
+    })
+  })
+
+  t.test('inko check --format=plain file.inko', fn (t) {
+    with_directory(t.id, fn (dir) {
+      let _ = dir.create_directory
+      let file = dir / 'file.inko'
+
+      try write('fn foo {', to: file)
+
+      let (status, out, err) = try run([file.to_string, '--format=plain'])
+
+      t.equal(status, 1)
+      t.equal(out, '')
+      t.true(err.contains?('error(invalid-syntax)'))
+
+      Result.Ok(nil)
+    })
+  })
+
+  t.test('inko check --format=text file.inko', fn (t) {
+    with_directory(t.id, fn (dir) {
+      let _ = dir.create_directory
+      let file = dir / 'file.inko'
+
+      try write('fn foo {', to: file)
+
+      let (status, out, err) = try run([file.to_string, '--format=text'])
+
+      t.equal(status, 1)
+      t.equal(out, '')
+      t.true(err.contains?('\e[31m\e[1merror\e[0m\e[0m(invalid-syntax)'))
+
+      Result.Ok(nil)
+    })
+  })
+}

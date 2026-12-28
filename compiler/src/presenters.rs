@@ -1,6 +1,7 @@
 //! Formatters for diagnostics.
 use crate::diagnostics::{Diagnostic, Diagnostics, enable_colors};
 use std::env::current_dir;
+use std::io::{IsTerminal as _, stderr};
 use std::path::PathBuf;
 
 /// A type used for presenting diagnostics to the user.
@@ -32,7 +33,11 @@ impl TextPresenter {
     }
 
     pub(crate) fn with_colors() -> Self {
-        Self::new(enable_colors())
+        Self::new(true)
+    }
+
+    pub(crate) fn detect() -> Self {
+        Self::new(enable_colors() && stderr().lock().is_terminal())
     }
 
     fn present_diagnostic(&self, diagnostic: &Diagnostic) {

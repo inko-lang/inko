@@ -362,7 +362,7 @@ impl Config {
             build: cwd.join(BUILD),
             dependencies: cwd.join(DEP),
             sources: Vec::new(),
-            presenter: Box::new(TextPresenter::with_colors()),
+            presenter: Box::new(TextPresenter::detect()),
             init_module: ModuleName::std_init(),
             target: Target::native(),
             opt: Opt::Debug,
