@@ -1,0 +1,44 @@
+type Example[T: move] {
+  let @value: T
+
+  fn example1 {
+    @value.test
+  }
+
+  fn mut example2 {
+    @value.test
+  }
+
+  fn move example3 {
+    @value.test
+  }
+}
+
+type Thing {}
+
+fn example1 {
+  Example(10)
+}
+
+fn example2 {
+  Example(Thing())
+}
+
+fn example3 {
+  Example(ref Thing())
+}
+
+fn example4 {
+  Example(mut Thing())
+}
+
+fn example5(a: Example[Thing]) {
+  a.value.test
+}
+
+# type_parameter_with_owned.inko:5:5 error(invalid-symbol): the method 'test' isn't defined for type 'ref T: move'
+# type_parameter_with_owned.inko:9:5 error(invalid-symbol): the method 'test' isn't defined for type 'mut T: move'
+# type_parameter_with_owned.inko:13:5 error(invalid-symbol): the method 'test' isn't defined for type 'T: move'
+# type_parameter_with_owned.inko:28:11 error(invalid-type): expected a value of type 'move T: move', found 'ref Thing'
+# type_parameter_with_owned.inko:32:11 error(invalid-type): expected a value of type 'move T: move', found 'mut Thing'
+# type_parameter_with_owned.inko:36:3 error(invalid-symbol): the method 'test' isn't defined for type 'mut Thing'

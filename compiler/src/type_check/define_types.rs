@@ -804,12 +804,16 @@ impl<'a> DefineTypeParameters<'a> {
             } else {
                 let pid = id.new_type_parameter(self.db_mut(), name.clone());
 
-                if param.mutable {
-                    pid.set_mutable(self.db_mut());
-                }
-
-                if is_copy || param.copy {
-                    pid.set_copy(self.db_mut());
+                match param.kind {
+                    hir::TypeParameterKind::Owned => {
+                        pid.set_owned(self.db_mut());
+                    }
+                    hir::TypeParameterKind::Mutable => {
+                        pid.set_mutable(self.db_mut());
+                    }
+                    hir::TypeParameterKind::Copy => pid.set_copy(self.db_mut()),
+                    _ if is_copy => pid.set_copy(self.db_mut()),
+                    _ => {}
                 }
 
                 if req_val {
@@ -836,12 +840,15 @@ impl<'a> DefineTypeParameters<'a> {
             } else {
                 let pid = id.new_type_parameter(self.db_mut(), name.clone());
 
-                if param.mutable {
-                    pid.set_mutable(self.db_mut());
-                }
-
-                if param.copy {
-                    pid.set_copy(self.db_mut());
+                match param.kind {
+                    hir::TypeParameterKind::Copy => pid.set_copy(self.db_mut()),
+                    hir::TypeParameterKind::Owned => {
+                        pid.set_owned(self.db_mut());
+                    }
+                    hir::TypeParameterKind::Mutable => {
+                        pid.set_mutable(self.db_mut());
+                    }
+                    _ => {}
                 }
 
                 param.type_parameter_id = Some(pid);

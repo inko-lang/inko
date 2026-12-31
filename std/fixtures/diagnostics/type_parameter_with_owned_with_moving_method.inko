@@ -1,0 +1,22 @@
+trait Moving {
+  fn move move_receiver
+}
+
+type Example[T: move + Moving] {
+  let @value: T
+
+  fn example1 {
+    @value.move_receiver
+  }
+
+  fn mut example2 {
+    @value.move_receiver
+  }
+
+  fn move example3 {
+    @value.move_receiver
+  }
+}
+
+# type_parameter_with_owned_with_moving_method.inko:9:12 error(invalid-call): the method 'move_receiver' takes ownership of its receiver, but 'ref T: move' isn't an owned value
+# type_parameter_with_owned_with_moving_method.inko:13:12 error(invalid-call): the method 'move_receiver' takes ownership of its receiver, but 'mut T: move' isn't an owned value

@@ -9,3 +9,5 @@ fn d[P: copy + A + B] {}
 fn e[P: copy + mut + A + B] {}
 
 fn f[P: copy + mut] {}
+
+fn g[P: copy + move + mut] {}

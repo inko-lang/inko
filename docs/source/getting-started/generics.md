@@ -176,6 +176,8 @@ capabilities in the requirements list:
 - `mut`: restricts types owned types and mutable borrows, and allows the use of
   `fn mut` methods
 - `copy`: restricts types to those that are `copy`
+- `move`: restricts types to those that are owned, i.e. you _can_ assign a `Foo`
+  but not a `ref Foo` or `mut Foo`
 
 ::: warn
 It's a compile-time error to specify _both_ the `mut` and `copy` requirements,

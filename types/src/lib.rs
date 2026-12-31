@@ -368,6 +368,9 @@ enum TypeParameterKind {
     /// A regular type parameter.
     Regular,
 
+    /// A type parameter that requires owned types.
+    Owned,
+
     /// A type parameter that requires mutable types.
     Mutable,
 
@@ -478,6 +481,10 @@ impl TypeParameterId {
         self.get(db).original
     }
 
+    pub fn set_owned(self, db: &mut Database) {
+        self.get_mut(db).kind = TypeParameterKind::Owned;
+    }
+
     pub fn set_mutable(self, db: &mut Database) {
         self.get_mut(db).kind = TypeParameterKind::Mutable;
     }
@@ -517,6 +524,9 @@ impl TypeParameterId {
             TypeParameterKind::Mutable => typ.allow_mutating(db),
             TypeParameterKind::Copy => typ.is_copy_type(db),
             TypeParameterKind::Value => typ.is_value_type(db),
+            TypeParameterKind::Owned => {
+                typ.is_value_type(db) || typ.is_owned_or_uni(db)
+            }
             _ => true,
         }
     }
@@ -564,6 +574,14 @@ impl TypeParameterId {
         let ins = self.get(db);
 
         ins.is_value() || ins.is_copy()
+    }
+
+    pub fn is_owned_or_value_type(self, db: &Database) -> bool {
+        let ins = self.get(db);
+
+        ins.is_value()
+            || ins.is_copy()
+            || matches!(ins.kind, TypeParameterKind::Owned)
     }
 
     pub fn as_immutable(self, db: &mut Database) -> TypeParameterId {

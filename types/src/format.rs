@@ -51,6 +51,7 @@ pub fn type_parameter_capabilities(
 
     match id.get(db).kind {
         Mutable => Some("mut"),
+        Owned => Some("move"),
         Copy => Some("copy"),
         Value => Some("value type"),
         _ => None,
@@ -65,7 +66,7 @@ fn format_type_parameter_without_argument(
 ) {
     let param = id.get(buffer.db);
 
-    if owned && !id.is_value_type(buffer.db) {
+    if owned && !id.is_owned_or_value_type(buffer.db) {
         buffer.write_ownership("move ");
     }
 
@@ -568,7 +569,7 @@ mod tests {
     use crate::test::{
         any, immutable, immutable_uni, inline_array, instance, mutable,
         mutable_uni, new_parameter, new_type, owned, parameter, placeholder,
-        uni,
+        rigid, uni,
     };
     use crate::{
         Block, Closure, Database, Inline, Location, Method, MethodKind, Module,
@@ -1387,5 +1388,19 @@ mod tests {
             p1.ownership = ownership;
             assert_eq!(format_type(&db, placeholder(p1)), format);
         }
+    }
+
+    #[test]
+    fn test_format_type_parameter_as_owned() {
+        let mut db = Database::new();
+        let p1 = new_parameter(&mut db, "A");
+        let p2 = new_parameter(&mut db, "B");
+
+        p2.set_owned(&mut db);
+
+        assert_eq!(format_type(&db, owned(parameter(p1))), "move A");
+        assert_eq!(format_type(&db, owned(parameter(p2))), "B: move");
+        assert_eq!(format_type(&db, owned(rigid(p1))), "move A");
+        assert_eq!(format_type(&db, owned(rigid(p2))), "B: move");
     }
 }

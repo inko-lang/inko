@@ -322,11 +322,17 @@ type enum Result[T, E: ToString + ToFoo + ToBar] {
 }
 ```
 
-Type parameters can also specify the `mut` requirement, restricting the types to
-those that allow mutations:
+Type parameters can also specify the following additional requirements:
+
+- `copy`
+- `move`
+- `mut`
+
+For example:
 
 ```inko
 type MyBox[T: mut] {}
+type MyBox[T: move] {}
 ```
 
 ### Processes

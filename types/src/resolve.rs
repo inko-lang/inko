@@ -2,7 +2,7 @@
 use crate::either::Either;
 use crate::{
     Closure, Database, TraitId, TraitInstance, TypeArguments, TypeBounds,
-    TypeEnum, TypeInstance, TypeParameterId, TypeRef,
+    TypeEnum, TypeInstance, TypeParameterId, TypePlaceholder, TypeRef,
 };
 use std::collections::HashMap;
 
@@ -242,12 +242,19 @@ impl<'a> TypeResolver<'a> {
             }
             TypeEnum::TypeParameter(pid) => {
                 let pid = self.remap_type_parameter(pid);
+                let owned = pid.is_owned_or_value_type(self.db);
 
                 match self.resolve_type_parameter(pid) {
                     Some(val) => Either::Right(val),
+                    _ if self.rigid && owned => Either::Right(TypeRef::Owned(
+                        TypeEnum::RigidTypeParameter(pid),
+                    )),
                     _ if self.rigid => {
                         Either::Left(TypeEnum::RigidTypeParameter(pid))
                     }
+                    _ if owned => Either::Right(TypeRef::Placeholder(
+                        TypePlaceholder::alloc(self.db, Some(pid)).as_owned(),
+                    )),
                     _ => {
                         Either::Right(TypeRef::placeholder(self.db, Some(pid)))
                     }
@@ -336,6 +343,17 @@ mod tests {
         source: TypeRef,
     ) -> TypeRef {
         TypeResolver::new(db, type_arguments, bounds).resolve(source)
+    }
+
+    fn resolve_rigid(
+        db: &mut Database,
+        type_arguments: &TypeArguments,
+        bounds: &TypeBounds,
+        source: TypeRef,
+    ) -> TypeRef {
+        TypeResolver::new(db, type_arguments, bounds)
+            .with_rigid(true)
+            .resolve(source)
     }
 
     fn resolve_immutable(
@@ -626,6 +644,50 @@ mod tests {
         assert_eq!(
             resolve(&mut db, &args, &bounds, immutable(parameter(param4))),
             int8
+        );
+    }
+
+    #[test]
+    fn test_type_parameter_as_owned() {
+        let mut db = Database::new();
+        let thing = new_type(&mut db, "A");
+        let param1 = new_parameter(&mut db, "A");
+        let param2 = new_parameter(&mut db, "B");
+        let param3 = new_parameter(&mut db, "C");
+
+        param1.set_owned(&mut db);
+        param2.set_owned(&mut db);
+        param3.set_owned(&mut db);
+
+        let bounds = TypeBounds::new();
+        let args = type_arguments(vec![
+            (param1, uni(instance(thing))),
+            (param2, owned(instance(thing))),
+        ]);
+
+        assert_eq!(
+            resolve(&mut db, &args, &bounds, any(parameter(param1))),
+            uni(instance(thing))
+        );
+        assert_eq!(
+            resolve(&mut db, &args, &bounds, owned(parameter(param1))),
+            owned(instance(thing))
+        );
+        assert_eq!(
+            resolve(&mut db, &args, &bounds, any(parameter(param2))),
+            owned(instance(thing))
+        );
+
+        assert_eq!(
+            resolve(&mut db, &args, &bounds, any(parameter(param3))),
+            placeholder(TypePlaceholderId {
+                id: 0,
+                ownership: Ownership::Owned
+            })
+        );
+        assert_eq!(
+            resolve_rigid(&mut db, &args, &bounds, any(parameter(param3))),
+            owned(rigid(param3)),
         );
     }
 

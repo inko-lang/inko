@@ -1352,6 +1352,7 @@ impl<'a> Parser<'a> {
             let token = self.require()?;
             let req = match token.kind {
                 TokenKind::Mut => Requirement::Mutable(token.location),
+                TokenKind::Move => Requirement::Move(token.location),
                 TokenKind::Copy => Requirement::Copy(token.location),
                 _ => Requirement::Trait(
                     self.type_name_with_optional_namespace(token)?,
@@ -5234,6 +5235,41 @@ mod tests {
                 },
                 packed: false,
                 location: cols(1, 17)
+            }))
+        );
+
+        assert_eq!(
+            top(parse("type A[B: move] {}")),
+            TopLevelExpression::DefineType(Box::new(DefineType {
+                public: false,
+                semantics: TypeSemantics::Default,
+                name: Constant {
+                    source: None,
+                    name: "A".to_string(),
+                    location: cols(6, 6)
+                },
+                kind: TypeKind::Regular,
+                type_parameters: Some(TypeParameters {
+                    values: vec![TypeParameter {
+                        name: Constant {
+                            source: None,
+                            name: "B".to_string(),
+                            location: cols(8, 8)
+                        },
+                        requirements: Some(Requirements {
+                            values: vec![Requirement::Move(cols(11, 14))],
+                            location: cols(11, 14)
+                        }),
+                        location: cols(8, 14)
+                    },],
+                    location: cols(7, 15)
+                }),
+                body: TypeExpressions {
+                    values: Vec::new(),
+                    location: cols(17, 18)
+                },
+                packed: false,
+                location: cols(1, 18)
             }))
         );
     }

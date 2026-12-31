@@ -33,7 +33,7 @@ impl RefKind {
             Self::Default => match id {
                 TypeEnum::TypeParameter(p)
                 | TypeEnum::RigidTypeParameter(p)
-                    if p.is_value_type(db) =>
+                    if p.is_owned_or_value_type(db) =>
                 {
                     TypeRef::Owned(id)
                 }
@@ -1063,12 +1063,13 @@ pub(crate) fn define_type_bounds(
             }
         }
 
-        if bound.mutable {
-            new_param.set_mutable(&mut state.db);
-        }
-
-        if bound.copy {
-            new_param.set_copy(&mut state.db);
+        match bound.kind {
+            hir::TypeParameterKind::Copy => new_param.set_copy(&mut state.db),
+            hir::TypeParameterKind::Owned => new_param.set_owned(&mut state.db),
+            hir::TypeParameterKind::Mutable => {
+                new_param.set_mutable(&mut state.db);
+            }
+            _ => {}
         }
 
         new_param.add_requirements(&mut state.db, reqs);

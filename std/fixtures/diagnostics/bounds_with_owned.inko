@@ -1,0 +1,11 @@
+type Example[T] {
+  let @value: T
+}
+
+impl Example if T: move {
+  fn move example {
+    @value.test
+  }
+}
+
+# bounds_with_owned.inko:7:5 error(invalid-symbol): the method 'test' isn't defined for type 'T: move'

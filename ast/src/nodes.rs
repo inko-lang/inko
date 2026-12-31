@@ -675,6 +675,7 @@ impl Node for ReopenType {
 pub enum Requirement {
     Trait(TypeName),
     Mutable(Location),
+    Move(Location),
     Copy(Location),
 }
 
@@ -683,6 +684,7 @@ impl Node for Requirement {
         match self {
             Requirement::Trait(n) => n.location,
             Requirement::Mutable(loc) => *loc,
+            Requirement::Move(loc) => *loc,
             Requirement::Copy(loc) => *loc,
         }
     }

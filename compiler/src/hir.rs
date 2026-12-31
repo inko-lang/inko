@@ -539,8 +539,7 @@ pub(crate) enum ReopenTypeExpression {
 pub(crate) struct TypeBound {
     pub(crate) name: Constant,
     pub(crate) requirements: Vec<TypeName>,
-    pub(crate) mutable: bool,
-    pub(crate) copy: bool,
+    pub(crate) kind: TypeParameterKind,
     pub(crate) location: Location,
 }
 
@@ -826,13 +825,34 @@ impl ConstExpression {
     }
 }
 
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TypeParameterKind {
+    Copy,
+    Owned,
+    Mutable,
+    Regular,
+}
+
+impl TypeParameterKind {
+    fn is_mutable(self) -> bool {
+        matches!(self, Self::Mutable)
+    }
+
+    fn is_owned(self) -> bool {
+        matches!(self, Self::Owned)
+    }
+
+    fn is_copy(self) -> bool {
+        matches!(self, Self::Copy)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TypeParameter {
     pub(crate) type_parameter_id: Option<types::TypeParameterId>,
     pub(crate) name: Constant,
     pub(crate) requirements: Vec<TypeName>,
-    pub(crate) mutable: bool,
-    pub(crate) copy: bool,
+    pub(crate) kind: TypeParameterKind,
     pub(crate) location: Location,
 }
 
@@ -1781,27 +1801,20 @@ impl<'a> LowerToHir<'a> {
 
     fn type_bound(&mut self, node: ast::TypeBound) -> TypeBound {
         let name = self.constant(node.name);
-        let (reqs, mutable, copy) = self.define_type_parameter_requirements(
+        let (reqs, kind) = self.define_type_parameter_requirements(
             &name.name,
             node.requirements.values,
         );
 
-        TypeBound {
-            name,
-            requirements: reqs,
-            mutable,
-            copy,
-            location: node.location,
-        }
+        TypeBound { name, requirements: reqs, kind, location: node.location }
     }
 
     fn define_type_parameter_requirements(
         &mut self,
         name: &str,
         nodes: Vec<ast::Requirement>,
-    ) -> (Vec<TypeName>, bool, bool) {
-        let mut mutable = false;
-        let mut copy = false;
+    ) -> (Vec<TypeName>, TypeParameterKind) {
+        let mut kind = TypeParameterKind::Regular;
         let mut requirements = Vec::new();
 
         for req in nodes {
@@ -1809,7 +1822,7 @@ impl<'a> LowerToHir<'a> {
                 ast::Requirement::Trait(n) => {
                     requirements.push(self.type_name(n))
                 }
-                ast::Requirement::Mutable(loc) if mutable => {
+                ast::Requirement::Mutable(loc) if kind.is_mutable() => {
                     let file = self.file();
 
                     self.state
@@ -1818,12 +1831,12 @@ impl<'a> LowerToHir<'a> {
                             name, "mut", file, loc,
                         );
                 }
-                ast::Requirement::Mutable(loc) if copy => {
+                ast::Requirement::Mutable(loc) if kind.is_copy() => {
                     self.state
                         .diagnostics
                         .mutable_copy_type_parameter(self.file(), loc);
                 }
-                ast::Requirement::Copy(loc) if copy => {
+                ast::Requirement::Copy(loc) if kind.is_copy() => {
                     let file = self.file();
 
                     self.state
@@ -1832,17 +1845,47 @@ impl<'a> LowerToHir<'a> {
                             name, "copy", file, loc,
                         );
                 }
-                ast::Requirement::Copy(loc) if mutable => {
+                ast::Requirement::Copy(loc) if kind.is_mutable() => {
                     self.state
                         .diagnostics
                         .mutable_copy_type_parameter(self.file(), loc);
                 }
-                ast::Requirement::Mutable(_) => mutable = true,
-                ast::Requirement::Copy(_) => copy = true,
+                ast::Requirement::Copy(loc) if kind.is_owned() => {
+                    let file = self.file();
+
+                    self.state
+                        .diagnostics
+                        .duplicate_type_parameter_requirement(
+                            name, "move", file, loc,
+                        );
+                }
+                ast::Requirement::Move(loc) if kind.is_owned() => {
+                    let file = self.file();
+
+                    self.state
+                        .diagnostics
+                        .duplicate_type_parameter_requirement(
+                            name, "move", file, loc,
+                        );
+                }
+                ast::Requirement::Move(loc) if kind.is_copy() => {
+                    let file = self.file();
+
+                    self.state
+                        .diagnostics
+                        .duplicate_type_parameter_requirement(
+                            name, "copy", file, loc,
+                        );
+                }
+                ast::Requirement::Mutable(_) => {
+                    kind = TypeParameterKind::Mutable
+                }
+                ast::Requirement::Move(_) => kind = TypeParameterKind::Owned,
+                ast::Requirement::Copy(_) => kind = TypeParameterKind::Copy,
             }
         }
 
-        (requirements, mutable, copy)
+        (requirements, kind)
     }
 
     fn define_trait(
@@ -2156,10 +2199,10 @@ impl<'a> LowerToHir<'a> {
     fn type_parameter(&mut self, node: ast::TypeParameter) -> TypeParameter {
         let name = self.constant(node.name);
         let location = node.location;
-        let (reqs, mutable, copy) = if let Some(reqs) = node.requirements {
+        let (reqs, kind) = if let Some(reqs) = node.requirements {
             self.define_type_parameter_requirements(&name.name, reqs.values)
         } else {
-            (Vec::new(), false, false)
+            (Vec::new(), TypeParameterKind::Regular)
         };
 
         TypeParameter {
@@ -2167,8 +2210,7 @@ impl<'a> LowerToHir<'a> {
             name,
             requirements: reqs,
             location,
-            mutable,
-            copy,
+            kind,
         }
     }
 
@@ -4255,8 +4297,7 @@ mod tests {
                         arguments: Vec::new(),
                         location: cols(11, 11)
                     }],
-                    mutable: false,
-                    copy: false,
+                    kind: TypeParameterKind::Regular,
                     location: cols(8, 11)
                 }],
                 arguments: vec![MethodArgument {
@@ -4462,8 +4503,7 @@ mod tests {
                         arguments: Vec::new(),
                         location: cols(11, 11)
                     }],
-                    mutable: false,
-                    copy: false,
+                    kind: TypeParameterKind::Regular,
                     location: cols(8, 11)
                 }],
                 body: vec![TypeExpression::Field(Box::new(DefineField {
@@ -4738,8 +4778,7 @@ mod tests {
                         arguments: Vec::new(),
                         location: cols(19, 19)
                     }],
-                    mutable: false,
-                    copy: false,
+                    kind: TypeParameterKind::Regular,
                     location: cols(16, 19)
                 }],
                 body: vec![TypeExpression::Field(Box::new(DefineField {
@@ -4823,8 +4862,7 @@ mod tests {
                                 location: cols(22, 22)
                             },
                             requirements: Vec::new(),
-                            mutable: false,
-                            copy: false,
+                            kind: TypeParameterKind::Regular,
                             location: cols(22, 22)
                         }],
                         arguments: vec![MethodArgument {
@@ -4901,8 +4939,7 @@ mod tests {
                                 location: cols(21, 21)
                             },
                             requirements: Vec::new(),
-                            mutable: false,
-                            copy: false,
+                            kind: TypeParameterKind::Regular,
                             location: cols(21, 21)
                         }],
                         arguments: vec![MethodArgument {
@@ -4979,8 +5016,7 @@ mod tests {
                                 location: cols(15, 15)
                             },
                             requirements: Vec::new(),
-                            mutable: false,
-                            copy: false,
+                            kind: TypeParameterKind::Regular,
                             location: cols(15, 15)
                         }],
                         arguments: vec![MethodArgument {
@@ -5132,8 +5168,7 @@ mod tests {
                         location: cols(9, 9)
                     },
                     requirements: Vec::new(),
-                    mutable: false,
-                    copy: false,
+                    kind: TypeParameterKind::Regular,
                     location: cols(9, 9)
                 }],
                 requirements: vec![TypeName {
@@ -5204,8 +5239,7 @@ mod tests {
                                 location: cols(16, 16)
                             },
                             requirements: Vec::new(),
-                            mutable: false,
-                            copy: false,
+                            kind: TypeParameterKind::Regular,
                             location: cols(16, 16)
                         }],
                         arguments: vec![MethodArgument {
@@ -5346,8 +5380,7 @@ mod tests {
                                 location: cols(16, 16)
                             },
                             requirements: Vec::new(),
-                            mutable: false,
-                            copy: false,
+                            kind: TypeParameterKind::Regular,
                             location: cols(16, 16)
                         }],
                         arguments: vec![MethodArgument {
@@ -5459,12 +5492,33 @@ mod tests {
                         location: cols(11, 11)
                     },
                     requirements: Vec::new(),
-                    mutable: true,
-                    copy: false,
+                    kind: TypeParameterKind::Mutable,
                     location: cols(11, 16),
                 }],
                 body: Vec::new(),
                 location: cols(1, 16)
+            }))
+        );
+
+        assert_eq!(
+            lower_top_expr("impl A if T: move {}").0,
+            TopLevelExpression::Reopen(Box::new(ReopenType {
+                type_id: None,
+                type_name: Constant {
+                    name: "A".to_string(),
+                    location: cols(6, 6)
+                },
+                bounds: vec![TypeBound {
+                    name: Constant {
+                        name: "T".to_string(),
+                        location: cols(11, 11)
+                    },
+                    requirements: Vec::new(),
+                    kind: TypeParameterKind::Owned,
+                    location: cols(11, 17),
+                }],
+                body: Vec::new(),
+                location: cols(1, 17)
             }))
         );
     }
@@ -5720,8 +5774,7 @@ mod tests {
                         arguments: Vec::new(),
                         location: cols(20, 20)
                     },],
-                    mutable: true,
-                    copy: false,
+                    kind: TypeParameterKind::Mutable,
                     location: cols(17, 26)
                 }],
                 body: Vec::new(),
@@ -7523,8 +7576,7 @@ mod tests {
                         location: cols(18, 18)
                     },
                     requirements: Vec::new(),
-                    mutable: false,
-                    copy: false,
+                    kind: TypeParameterKind::Regular,
                     location: cols(18, 18)
                 }],
                 body: vec![

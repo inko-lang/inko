@@ -98,12 +98,13 @@ trait MethodDefiner {
                 param_node.name.name.clone(),
             );
 
-            if param_node.mutable {
-                pid.set_mutable(self.db_mut());
-            }
-
-            if param_node.copy {
-                pid.set_copy(self.db_mut());
+            match param_node.kind {
+                hir::TypeParameterKind::Copy => pid.set_copy(self.db_mut()),
+                hir::TypeParameterKind::Owned => pid.set_owned(self.db_mut()),
+                hir::TypeParameterKind::Mutable => {
+                    pid.set_mutable(self.db_mut());
+                }
+                _ => {}
             }
 
             param_node.type_parameter_id = Some(pid);
