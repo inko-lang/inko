@@ -9,14 +9,14 @@ DEST="${2}"
 REF="${3}"
 DIR="docs.${REF}"
 TAR="${DIR}.tar"
-KEY="~/.ssh/id_ed25519"
+KEY=""
 HOSTS="scripts/known_hosts"
 
 if [[ "${SSH_PRIVATE_KEY}" != '' ]]
 then
     echo -e "${SSH_PRIVATE_KEY}" > deploy_key
     chmod 600 deploy_key
-    KEY="deploy_key"
+    KEY="-i deploy_key"
 fi
 
 echo 'Creating archive...'
@@ -24,17 +24,17 @@ tar --directory "${SRC}" --create --file "${TAR}" .
 
 echo 'Uploading archive...'
 scp -o "UserKnownHostsFile=${HOSTS}" \
-    -i "${KEY}" "${TAR}" "${USER}@${SERVER}:${DEST}"
+    ${KEY} "${TAR}" "${USER}@${SERVER}:${DEST}"
 
 echo 'Extracting archive...'
 ssh -o "UserKnownHostsFile=${HOSTS}" \
-    -i "${KEY}" \
+    ${KEY} \
     "${USER}@${SERVER}" \
     "cd ${DEST} && mkdir ${DIR} && tar --extract --directory ${DIR} --file ${TAR} && rm ${TAR}"
 
 echo 'Deploying changes...'
 ssh -o "UserKnownHostsFile=${HOSTS}" \
-    -i "${KEY}" \
+    ${KEY} \
     "${USER}@${SERVER}" \
     "cd ${DEST} && if [[ -d "${REF}" ]]; then mv ${REF} ${REF}.old; fi && mv ${DIR} ${REF} && rm -rf ${REF}.old"
 
